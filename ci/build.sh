@@ -167,3 +167,6 @@ if ( bash ci/web.sh "$BUILD" ); then
 else
   echo "::warning::La boutique en ligne n'a pas pu être mise à jour (l'application Android est publiée quand même)."
 fi
+
+echo "== 9. Règles Firebase et worker Cloudflare (automatique si les secrets existent)"
+bash ci/deploy.sh || echo "::warning::Mise en ligne automatique incomplète (voir l'étape 9)."

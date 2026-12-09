@@ -1,0 +1,12 @@
+# Publication automatique du worker par GitHub (ci/deploy.sh).
+# Les secrets (SERVICE_ACCOUNT, SUPER_UIDS, TURN_KEY_ID, TURN_KEY_TOKEN)
+# restent ceux enregistrés dans Cloudflare : ils ne sont jamais dans ce fichier.
+name = "hidden-forest-d43f"
+main = "worker.js"
+compatibility_date = "2025-01-01"
+workers_dev = true
+keep_vars = true
+
+# Intelligence artificielle (modèles de documents)
+[ai]
+binding = "AI"

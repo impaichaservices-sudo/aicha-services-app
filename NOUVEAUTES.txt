@@ -3,3 +3,4 @@
 - Calcul → devis, facture, PDF, impression, partage WhatsApp
 - Super Admin : réinitialiser ventes, caisse, factures, stock, etc.
 - Version ordinateur pour clients et équipe ; partage de l'application
+- Règles Firebase et worker Cloudflare publiés automatiquement par GitHub

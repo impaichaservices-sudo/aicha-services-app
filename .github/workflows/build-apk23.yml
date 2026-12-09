@@ -45,6 +45,10 @@ jobs:
         env:
           RUN_NUMBER: ${{ github.run_number }}
           ANDROID_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
+          PLAY_UPLOAD_KEYSTORE: ${{ secrets.PLAY_UPLOAD_KEYSTORE }}
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           FIREBASE_API_KEY: ${{ secrets.FIREBASE_API_KEY }}
           FIREBASE_APP_ID: ${{ secrets.FIREBASE_APP_ID }}
@@ -56,4 +60,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: aicha-services-apk
-          path: aicha-services*.apk
+          path: |
+            aicha-services*.apk
+            aicha-services-play.aab

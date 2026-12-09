@@ -1,0 +1,9 @@
+flutter_launcher_icons:
+  android: false
+  ios: false
+  image_path: "assets/icon.png"
+  web:
+    generate: true
+    image_path: "assets/icon.png"
+    background_color: "#FFFFFF"
+    theme_color: "#1E8B09"

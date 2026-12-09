@@ -141,9 +141,29 @@ make_apk android-arm64 aicha-services-arm64.apk arm64-v8a
 # Version universelle (tous les téléphones) : lien à partager
 make_apk android-arm,android-arm64 aicha-services.apk armeabi-v7a,arm64-v8a
 
+echo "== 6c. Version Play Store (.aab) — facultative"
+if [ -n "${PLAY_UPLOAD_KEYSTORE:-}" ]; then
+  if ( bash ci/play.sh "$BUILD" ); then
+    echo "Version Play Store prête."
+  else
+    echo "::warning::La version Play Store n'a pas pu être construite (la version normale est publiée quand même)."
+  fi
+else
+  echo "Version Play Store : secret PLAY_UPLOAD_KEYSTORE absent, étape ignorée."
+fi
+
 echo "== 7. Publication pour les clients"
 ls -la aicha-services*.apk
 if [ -f NOUVEAUTES.txt ]; then cp NOUVEAUTES.txt notes.txt; else echo "Mise à jour de l'application Aïcha Services" > notes.txt; fi
-gh release create "v$BUILD" aicha-services.apk aicha-services-arm64.apk \
+FILES=(aicha-services.apk aicha-services-arm64.apk)
+if [ -f aicha-services-play.aab ]; then FILES+=(aicha-services-play.aab); fi
+gh release create "v$BUILD" "${FILES[@]}" \
   --title "Mise à jour $BUILD" --notes-file notes.txt --latest
 echo "Publié : v$BUILD"
+
+echo "== 8. Site et boutique en ligne (ordinateur) — facultatif"
+if ( bash ci/web.sh "$BUILD" ); then
+  echo "Site à jour."
+else
+  echo "::warning::La boutique en ligne n'a pas pu être mise à jour (l'application Android est publiée quand même)."
+fi

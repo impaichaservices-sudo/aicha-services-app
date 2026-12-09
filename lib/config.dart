@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 
 /// Identité AÏCHA SERVICES : nom, slogan, couleurs, logo.
@@ -10,6 +11,24 @@ class AppConfig {
   /// Le numéro interne de compilation, lui, augmente à chaque mise à jour
   /// (obligatoire pour Android) mais n'est plus affiché.
   static const versionName = '1.0 (bêta)';
+
+  /// Version publiée sur le Play Store (compilée avec --dart-define=PLAY_STORE=true) :
+  /// pas de mise à jour intégrée ni d'autorisations refusées par Google.
+  static const playStore = bool.fromEnvironment('PLAY_STORE');
+
+  /// Version navigateur (PC) : boutique pour les clients uniquement.
+  static const isWeb = kIsWeb;
+
+  /// Site de l'application (page de téléchargement + boutique en ligne).
+  static const siteUrl = 'https://impaichaservices-sudo.github.io/aicha-services-app/';
+  static const androidApkUrl =
+      'https://github.com/impaichaservices-sudo/aicha-services-app/releases/latest/download/aicha-services.apk';
+
+  /// Pages publiques (GitHub Pages du dépôt).
+  static const privacyUrl =
+      'https://impaichaservices-sudo.github.io/aicha-services-app/confidentialite.html';
+  static const deleteAccountUrl =
+      'https://impaichaservices-sudo.github.io/aicha-services-app/suppression-compte.html';
   static const tagline = 'Impression • Personnalisation • Formation';
   static const logo = 'assets/logo.png';
 

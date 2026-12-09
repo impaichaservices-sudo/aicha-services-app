@@ -1,5 +1,5 @@
 import 'dart:convert';
-import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
@@ -143,7 +143,7 @@ class _PromotionFormScreenState extends State<PromotionFormScreen> {
   late String _itemId = widget.promo?.itemId ?? '';
   late DateTime? _start = widget.promo?.start;
   late DateTime? _end = widget.promo?.end;
-  File? _image;
+  Uint8List? _image;
   String? _imageData;
   bool _busy = false;
   List<CatalogItem> _items = const [];
@@ -183,7 +183,7 @@ class _PromotionFormScreenState extends State<PromotionFormScreen> {
       return;
     }
     setState(() {
-      _image = File(x.path);
+      _image = bytes;
       _imageData = 'data:image/jpeg;base64,${base64Encode(bytes)}';
     });
   }
@@ -275,7 +275,7 @@ class _PromotionFormScreenState extends State<PromotionFormScreen> {
                 child: AspectRatio(
                   aspectRatio: _kind == 'annonce' ? 4 / 1 : 16 / 9,
                   child: _image != null
-                      ? Image.file(_image!, fit: BoxFit.cover)
+                      ? Image.memory(_image!, fit: BoxFit.cover)
                       : Stack(fit: StackFit.expand, children: [
                           ProductImage(widget.promo?.imageUrl ?? ''),
                           const Align(

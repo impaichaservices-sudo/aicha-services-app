@@ -26,7 +26,9 @@ Future<void> main() async {
   // Données gardées sur le téléphone : l'application marche sans connexion.
   FirebaseFirestore.instance.settings =
       const Settings(persistenceEnabled: true, cacheSizeBytes: 200 * 1024 * 1024);
-  FirebaseMessaging.onBackgroundMessage(firebaseBackgroundHandler);
+  if (!AppConfig.isWeb) {
+    FirebaseMessaging.onBackgroundMessage(firebaseBackgroundHandler);
+  }
   runApp(
     MultiProvider(
       providers: [
@@ -51,6 +53,17 @@ class ShopApp extends StatelessWidget {
       title: AppConfig.shortName,
       debugShowCheckedModeBanner: false,
       theme: _theme(),
+      builder: AppConfig.isWeb
+          ? (context, child) => ColoredBox(
+                color: const Color(0xFFE3EAE3),
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 720),
+                    child: Material(elevation: 2, child: child),
+                  ),
+                ),
+              )
+          : null,
       home: StreamBuilder<User?>(
         stream: AuthService.changes,
         builder: (context, snap) {

@@ -3,6 +3,8 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/services.dart' show rootBundle;
+import 'package:flutter/foundation.dart' show kIsWeb;
+import '../platform/web_tools.dart';
 import 'package:open_filex/open_filex.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:pdf/pdf.dart';
@@ -10,6 +12,7 @@ import 'package:pdf/widgets.dart' as pw;
 
 import '../config.dart';
 import '../models/commerce.dart';
+import '../models/print_calc.dart';
 import '../models/shop.dart';
 import '../utils.dart';
 
@@ -383,6 +386,43 @@ class PdfService {
     return p.save();
   }
 
+  /// Fiche de calcul d'impression (AGPRINT'CALC).
+  static Future<Uint8List> printCalc(PrintCalc c, Shop shop, {bool details = true}) async {
+    final logo = await _logo();
+    final r = c.r;
+    final p = pw.Document(title: 'Calcul ${c.number}');
+    p.addPage(pw.Page(
+      pageFormat: PdfPageFormat.a4,
+      margin: const pw.EdgeInsets.all(32),
+      build: (_) => pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
+        _header(logo, shop, 'Calcul impression', c.number, [
+          if (c.at != null) timeLabel(c.at!),
+          'Par ${c.createdByName}',
+        ]),
+        pw.SizedBox(height: 18),
+        if (c.customerName.isNotEmpty || c.customerPhone.isNotEmpty)
+          pw.Text(t('Client : ${c.customerName} ${c.customerPhone}'.trim()),
+              style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
+        pw.SizedBox(height: 10),
+        if (r.workType.isNotEmpty) _sum('Type de travail', r.workType),
+        _sum('Dimensions', '${num2(r.width)} x ${num2(r.height)} ${r.unit}'),
+        _sum('Quantité', '${r.qty}'),
+        _sum('Surface d\'une pièce', '${num2(r.unitArea)} m2'),
+        _sum('Surface totale', '${num2(r.totalArea)} m2', bold: true),
+        pw.Divider(),
+        if (details) _sum('Prix au m2', fcfa(r.rate)),
+        _sum('Impression', fcfa(r.printPrice)),
+        _sum('Conception graphique', fcfa(r.designFee)),
+        _sum('Transport', fcfa(r.transportFee)),
+        pw.Divider(),
+        _sum('PRIX FINAL', fcfa(r.total), bold: true),
+        if (c.note.isNotEmpty) ...[pw.SizedBox(height: 12), pw.Text(t('Note : ${c.note}'))],
+        _footer('Calcul établi avec les tarifs en vigueur au moment du calcul.'),
+      ]),
+    ));
+    return p.save();
+  }
+
   /// Rapport de clôture journalière.
   static Future<Uint8List> closure(CashSession c, DaySummary sum, int cashOut,
       List<CashOut> outs, Shop shop) async {
@@ -434,6 +474,10 @@ class PdfService {
 
   /// Enregistre le PDF sur le téléphone et l'ouvre (lire, partager, imprimer).
   static Future<String> open(Uint8List bytes, String name) async {
+    if (kIsWeb) {
+      await webOpenBytes(bytes, '$name.pdf', mime: 'application/pdf');
+      return name;
+    }
     final dir = await getApplicationDocumentsDirectory();
     final folder = Directory('${dir.path}/pdf');
     if (!await folder.exists()) await folder.create(recursive: true);

@@ -43,7 +43,9 @@ class _CallSettingsScreenState extends State<CallSettingsScreen>
   }
 
   bool get _allOk =>
-      _c.isNotEmpty && _c.values.every((v) => v);
+      _c.isNotEmpty &&
+      _c.entries.every((e) =>
+          e.value || (AppConfig.playStore && (e.key == 'overlay' || e.key == 'battery')));
 
   Widget _item(String key, String title, String why, {bool optional = false}) {
     final ok = _c[key] ?? true;
@@ -127,8 +129,10 @@ class _CallSettingsScreenState extends State<CallSettingsScreen>
               'Sans elles, aucun appel ne peut sonner.'),
           _item('fullScreen', 'Appel en plein écran',
               'Pour afficher l\'appel sur l\'écran verrouillé.'),
+          if (!AppConfig.playStore)
           _item('battery', 'Batterie sans restriction',
               'Sinon le téléphone peut bloquer les appels quand l\'application est fermée.'),
+          if (!AppConfig.playStore)
           _item('overlay', 'Afficher par-dessus les autres applis',
               'Pour voir l\'appel en grand même quand vous utilisez le téléphone '
                   '(sinon : petit bandeau en haut).',

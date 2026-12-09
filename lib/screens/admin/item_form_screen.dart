@@ -1,5 +1,5 @@
 import 'dart:convert';
-import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
@@ -47,7 +47,7 @@ class _ItemFormScreenState extends State<ItemFormScreen> {
       (widget.item == null || widget.item!.shopId == 'main'
           ? 'all'
           : widget.item!.shopId);
-  File? _image;
+  Uint8List? _image;
   String? _imageData; // photo compressée, enregistrée dans la base
   bool _busy = false;
 
@@ -77,7 +77,7 @@ class _ItemFormScreenState extends State<ItemFormScreen> {
       return;
     }
     setState(() {
-      _image = File(x.path);
+      _image = bytes;
       _imageData = 'data:image/jpeg;base64,${base64Encode(bytes)}';
     });
   }
@@ -169,7 +169,7 @@ class _ItemFormScreenState extends State<ItemFormScreen> {
                 child: AspectRatio(
                   aspectRatio: 16 / 10,
                   child: _image != null
-                      ? Image.file(_image!, fit: BoxFit.cover)
+                      ? Image.memory(_image!, fit: BoxFit.cover)
                       : Stack(fit: StackFit.expand, children: [
                           ProductImage(widget.item?.imageUrl ?? ''),
                           const Align(

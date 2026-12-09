@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'dart:async';
 import 'dart:io';
 
@@ -814,7 +815,7 @@ class _ChatScreenState extends State<ChatScreen> {
       else
         ValueListenableBuilder<TextEditingValue>(
           valueListenable: _text,
-          builder: (_, v, __) => v.text.trim().isEmpty
+          builder: (_, v, __) => v.text.trim().isEmpty && !kIsWeb
               ? IconButton.filled(
                   tooltip: 'Message vocal',
                   onPressed: _startRecording,
@@ -1044,6 +1045,17 @@ class _VoiceMessageState extends State<VoiceMessage> {
       return;
     }
     final messenger = ScaffoldMessenger.of(context);
+    if (kIsWeb) {
+      setState(() => _loading = true);
+      try {
+        await FileService.open(widget.url, widget.name);
+      } catch (e) {
+        messenger.showSnackBar(SnackBar(content: Text('$e')));
+      } finally {
+        if (mounted) setState(() => _loading = false);
+      }
+      return;
+    }
     setState(() => _loading = true);
     try {
       final path = await FileService.localPath(widget.url, widget.name);

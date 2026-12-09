@@ -69,6 +69,52 @@ class ProfileScreen extends StatelessWidget {
     );
   }
 
+  Future<void> _deleteAccount(BuildContext context, String uid) async {
+    final pass = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Supprimer mon compte ?'),
+        content: SingleChildScrollView(
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Text(
+              'Votre compte et votre profil seront supprimés définitivement. '
+              'Vous ne pourrez plus vous connecter avec ce numéro sans créer un nouveau compte.\n\n'
+              'Les ventes et factures déjà enregistrées restent dans la comptabilité de la '
+              'boutique (obligation légale).',
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: pass,
+              obscureText: true,
+              decoration: const InputDecoration(labelText: 'Votre mot de passe pour confirmer'),
+            ),
+          ]),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Annuler')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: const Color(0xFFC62828)),
+            onPressed: () => Navigator.pop(c, true),
+            child: const Text('Supprimer'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || pass.text.isEmpty || !context.mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    final notifier = context.read<SessionNotifier>();
+    try {
+      CallService.stopWatching();
+      await PushService.signOut(uid);
+      await AuthService.deleteAccount(pass.text);
+      notifier.clear();
+      messenger.showSnackBar(const SnackBar(content: Text('Votre compte a été supprimé.')));
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text(AuthService.message(e))));
+    }
+  }
+
   Future<void> _signOut(BuildContext context, String uid) async {
     final notifier = context.read<SessionNotifier>();
     CallService.stopWatching();
@@ -171,10 +217,14 @@ class ProfileScreen extends StatelessWidget {
               Navigator.of(context).push(MaterialPageRoute(
                   builder: (_) => NotificationSettingsScreen(user: u)));
             }),
-            _tile(Icons.ring_volume_rounded, 'Sonnerie des appels', () {
-              Navigator.of(context).push(MaterialPageRoute(
-                  builder: (_) => const CallSettingsScreen()));
-            }),
+            if (!AppConfig.isWeb)
+              _tile(Icons.ring_volume_rounded, 'Sonnerie des appels', () {
+                Navigator.of(context).push(MaterialPageRoute(
+                    builder: (_) => const CallSettingsScreen()));
+              }),
+            if (AppConfig.isWeb)
+              _tile(Icons.phone_android_rounded, 'Télécharger l\'application Android',
+                  () => launchUrl(Uri.parse(AppConfig.androidApkUrl))),
           ]),
           const SizedBox(height: 16),
           Builder(
@@ -192,7 +242,7 @@ class ProfileScreen extends StatelessWidget {
                     title: Text(s.address),
                     subtitle: s.hours.isEmpty ? null : Text(s.hours),
                   ),
-                if (!session.canManage)
+                if (!session.canManage && !AppConfig.isWeb)
                   _tile(Icons.wifi_calling_3_rounded,
                       'Appeler ${AppConfig.shortName} par internet', () {
                     final sid = session.clientShopId.isEmpty
@@ -216,9 +266,18 @@ class ProfileScreen extends StatelessWidget {
                   _tile(Icons.chat_rounded, 'WhatsApp : ${s.whatsapp}',
                       () => launchUrl(whatsappUri(s.whatsapp),
                           mode: LaunchMode.externalApplication)),
+                _tile(Icons.share_rounded, 'Partager l\'application', () {
+                  final text = 'Commandez chez ${AppConfig.shortName} : application '
+                      'pour téléphone et ordinateur ici ${AppConfig.siteUrl}';
+                  launchUrl(Uri.parse('https://wa.me/?text=${Uri.encodeComponent(text)}'),
+                      mode: LaunchMode.externalApplication);
+                }),
                 _tile(Icons.info_outline_rounded, 'À propos d\'${AppConfig.shortName}',
                     () => _about(context)),
-                const UpdateTile(),
+                if (!AppConfig.playStore && !AppConfig.isWeb) const UpdateTile(),
+                _tile(Icons.privacy_tip_outlined, 'Politique de confidentialité',
+                    () => launchUrl(Uri.parse(AppConfig.privacyUrl),
+                        mode: LaunchMode.externalApplication)),
               ]);
             },
           ),
@@ -231,6 +290,12 @@ class ProfileScreen extends StatelessWidget {
               title: const Text('Se déconnecter',
                   style: TextStyle(color: Color(0xFFC62828))),
               onTap: () => _signOut(context, session.uid),
+            ),
+            ListTile(
+              leading: const Icon(Icons.person_off_outlined, color: Colors.black45),
+              title: const Text('Supprimer mon compte',
+                  style: TextStyle(color: Colors.black54, fontSize: 14)),
+              onTap: () => _deleteAccount(context, session.uid),
             ),
           ]),
           const SizedBox(height: 24),

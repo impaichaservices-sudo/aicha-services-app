@@ -14,6 +14,7 @@ import 'commerce/customers_screen.dart';
 import 'commerce/docs_screen.dart';
 import 'commerce/inventory_screen.dart';
 import 'commerce/pos_screen.dart';
+import 'commerce/print_calc_screen.dart';
 import 'commerce/products_screen.dart';
 import 'commerce/sales_screen.dart';
 
@@ -207,6 +208,8 @@ class _AgentHomeScreenState extends State<AgentHomeScreen> {
                     () => widget.onGoTo(2), badge: newOrders),
                 _bigTile(Icons.forum_rounded, 'Messages clients', const Color(0xFF6A1B9A),
                     () => widget.onGoTo(1), badge: unread),
+                _bigTile(Icons.straighten_rounded, 'Calcul impression', const Color(0xFF00897B),
+                    () => _push(PrintCalcScreen(shopId: _shopId))),
                 if (canSell || s.can('payments') || s.can('docs'))
                   _bigTile(Icons.people_alt_rounded, 'Clients et crédits', const Color(0xFF00838F),
                       () => _push(CustomersScreen(shopId: _shopId))),

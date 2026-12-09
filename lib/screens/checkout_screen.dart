@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -95,7 +96,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       final offline = e is TimeoutException ||
           (e is FirebaseException &&
               (e.code == 'unavailable' || e.code == 'deadline-exceeded'));
-      if (offline) {
+      if (offline && !kIsWeb) {
         // Pas de connexion : la commande est gardée et partira toute seule.
         await OfflineQueue.addOrder(
             orderId: orderId,

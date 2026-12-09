@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
+import '../platform/web_tools.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -41,9 +43,16 @@ class Commerce {
   static Future<Map<String, dynamic>> _loadDevice() async {
     if (_device != null) return _device!;
     try {
-      final f = await _deviceFile();
-      if (await f.exists()) {
-        _device = Map<String, dynamic>.from(jsonDecode(await f.readAsString()) as Map);
+      if (kIsWeb) {
+        final raw = webGetItem('aicha_appareil');
+        if (raw != null && raw.isNotEmpty) {
+          _device = Map<String, dynamic>.from(jsonDecode(raw) as Map);
+        }
+      } else {
+        final f = await _deviceFile();
+        if (await f.exists()) {
+          _device = Map<String, dynamic>.from(jsonDecode(await f.readAsString()) as Map);
+        }
       }
     } catch (_) {}
     _device ??= {'id': _randomId(), 'letters': <String, dynamic>{}, 'seq': <String, dynamic>{}};
@@ -53,6 +62,10 @@ class Commerce {
 
   static Future<void> _saveDevice() async {
     try {
+      if (kIsWeb) {
+        webSetItem('aicha_appareil', jsonEncode(_device));
+        return;
+      }
       final f = await _deviceFile();
       final tmp = File('${f.path}.tmp');
       await tmp.writeAsString(jsonEncode(_device));
@@ -100,11 +113,37 @@ class Commerce {
     return letter;
   }
 
-  static Future<int> _nextSeq(String shopId) async {
+  /// Série de numéros remise à zéro par le Super Admin (réinitialisation).
+  static String resetField(String series) => switch (series) {
+        '' => 'reset_sales',
+        'quote' || 'invoice' => 'reset_docs',
+        _ => 'reset_$series',
+      };
+
+  static Future<int> _resetMark(String shopId, String series) async {
+    final ref = _fs.collection('shopDevices').doc(shopId);
+    ref.get().then((_) {}, onError: (_) {}); // met à jour la copie locale
+    try {
+      final d = await ref.get(const GetOptions(source: Source.cache));
+      return (d.data()?[resetField(series)] as num?)?.toInt() ?? 0;
+    } catch (_) {
+      return 0;
+    }
+  }
+
+  static Future<int> _nextSeq(String shopId, [String series = '']) async {
+    final key = series.isEmpty ? shopId : '${shopId}_$series';
+    final mark = await _resetMark(shopId, series);
     final d = await _loadDevice();
     final seq = Map<String, dynamic>.from(d['seq'] as Map? ?? {});
-    final n = ((seq[shopId] as num?)?.toInt() ?? 0) + 1;
-    seq[shopId] = n;
+    final seen = Map<String, dynamic>.from(d['resetSeen'] as Map? ?? {});
+    if (mark > ((seen[key] as num?)?.toInt() ?? 0)) {
+      seq[key] = 0;
+      seen[key] = mark;
+      d['resetSeen'] = seen;
+    }
+    final n = ((seq[key] as num?)?.toInt() ?? 0) + 1;
+    seq[key] = n;
     d['seq'] = seq;
     await _saveDevice();
     return n;
@@ -126,7 +165,7 @@ class Commerce {
   /// Numéro suivant pour une série (« quote », « invoice »…) sur ce téléphone.
   static Future<String> nextNumber(Session s, String shopId, String prefix, String series) async {
     final letter = await deviceLetter(s, shopId);
-    final seq = await _nextSeq('${shopId}_$series');
+    final seq = await _nextSeq(shopId, series);
     return '$prefix-${shopCode(s, shopId)}-$letter-${seq.toString().padLeft(6, '0')}';
   }
 

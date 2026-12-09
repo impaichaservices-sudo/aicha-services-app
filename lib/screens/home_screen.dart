@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+
+import '../config.dart';
 import 'package:provider/provider.dart';
 
 import '../models/app_user.dart';
@@ -81,11 +83,15 @@ class _HomeScreenState extends State<HomeScreen> {
                 WidgetsBinding.instance.addPostFrameCallback((_) {
                   if (!mounted) return;
                   context.read<SessionNotifier>().set(session);
-                  if (ready) PushService.sync(session);
-                  if (ready) UpdateService.checkOnStart();
-                  if (ready) CallService.watch(session);
-                  if (ready) OfflineQueue.start();
-                  BadgeService.start();
+                  if (AppConfig.isWeb) {
+                    // Navigateur : pas de notifications, d'appels ni de mise à jour.
+                  } else {
+                    if (ready) PushService.sync(session);
+                    if (ready && !AppConfig.playStore) UpdateService.checkOnStart();
+                    if (ready) CallService.watch(session);
+                    if (ready) OfflineQueue.start();
+                    BadgeService.start();
+                  }
                   if (ready && !_cleaned) {
                     _cleaned = true;
                     Db.cleanOldInbox(widget.uid);
@@ -404,3 +410,4 @@ class _StaffNavState extends State<_StaffNav> {
     );
   }
 }
+

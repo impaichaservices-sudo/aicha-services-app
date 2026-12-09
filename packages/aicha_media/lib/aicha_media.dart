@@ -3,7 +3,9 @@ import 'package:flutter/services.dart';
 
 /// Micro et lecteur audio (code Android dans android/src).
 class AichaMedia {
-  static const _ch = MethodChannel('aicha_media');
+  // Dans le navigateur (PC), aucune fonction du téléphone : réponses vides.
+  static final MethodChannel _ch =
+      kIsWeb ? const _NoChannel() : const MethodChannel('aicha_media');
   static void Function()? _onDone;
   static bool _init = false;
 
@@ -144,4 +146,22 @@ class AichaMedia {
       } catch (_) {}
     });
   }
+}
+
+
+class _NoChannel extends MethodChannel {
+  const _NoChannel() : super('aicha_media');
+
+  @override
+  Future<T?> invokeMethod<T>(String method, [dynamic arguments]) async => null;
+
+  @override
+  Future<List<T>?> invokeListMethod<T>(String method, [dynamic arguments]) async => null;
+
+  @override
+  Future<Map<K, V>?> invokeMapMethod<K, V>(String method, [dynamic arguments]) async =>
+      null;
+
+  @override
+  void setMethodCallHandler(Future<dynamic> Function(MethodCall call)? handler) {}
 }

@@ -1,2 +1,5 @@
-- Agents : nouvel accueil très simple avec de gros boutons (Nouvelle vente, Commandes, Messages, Clients, Stock…)
-- Caisse : bouton « Article libre » pour vendre un article hors de la liste
+- AGPRINT'CALC : calcul automatique du prix d'impression (dimensions + quantité)
+- Tarifs par boutique (m², conception, transport, types de travaux) avec historique
+- Calcul → devis, facture, PDF, impression, partage WhatsApp
+- Super Admin : réinitialiser ventes, caisse, factures, stock, etc.
+- Version ordinateur pour clients et équipe ; partage de l'application

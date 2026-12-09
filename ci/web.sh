@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+# Site de l'application (GitHub Pages) :
+#   /            page d'accueil : commander en ligne, télécharger pour Android
+#   /app/        boutique en ligne (version ordinateur, installable depuis Chrome)
+#   /confidentialite.html, /suppression-compte.html
+# Appelé par ci/build.sh ; un échec ici n'empêche PAS la publication de l'APK.
+set -eo pipefail
+BUILD="$1"
+REPO="${GITHUB_REPOSITORY:?}"
+NAME="${REPO#*/}"
+
+echo "-- Fichiers web"
+if [ ! -d web ]; then
+  flutter create --platforms=web --org ml.aichaservices --project-name aicha_services . >/dev/null
+  rm -f test/widget_test.dart
+fi
+dart run flutter_launcher_icons -f ci/icons-web.yaml || echo "(icônes web : valeurs par défaut)"
+sed -i 's#<title>.*</title>#<title>Aïcha Services Market</title>#' web/index.html
+sed -i 's#content="A new Flutter project."#content="Commandez en ligne chez Aïcha Services Market : impression, personnalisation, formation."#' web/index.html
+sed -i 's#"apple-mobile-web-app-title" content="[^"]*"#"apple-mobile-web-app-title" content="Aïcha Services"#' web/index.html
+python3 - <<'PY'
+import json
+p='web/manifest.json'; m=json.load(open(p))
+m.update({"name":"Aïcha Services Market","short_name":"Aïcha Services",
+  "description":"Boutique en ligne Aïcha Services Market",
+  "background_color":"#FFFFFF","theme_color":"#1E8B09","start_url":".","display":"standalone"})
+json.dump(m,open(p,'w'),ensure_ascii=False,indent=2)
+PY
+
+echo "-- Compilation web"
+DEFINES=(--dart-define=BUILD_NUMBER=$BUILD)
+for v in FIREBASE_WEB_API_KEY FIREBASE_WEB_APP_ID FIREBASE_SENDER_ID FIREBASE_PROJECT_ID FIREBASE_STORAGE_BUCKET; do
+  if [ -n "${!v:-}" ]; then DEFINES+=("--dart-define=$v=${!v}"); fi
+done
+if ! flutter build web --release --base-href "/$NAME/app/" "${DEFINES[@]}" 2>&1 | tee web.log; then
+  grep -E "Error:|error:|^lib/.*:[0-9]+:[0-9]+" -A1 web.log | grep -v "^--$" \
+    | head -25 | while IFS= read -r l; do echo "::error::WEB $l"; done || true
+  exit 1
+fi
+
+echo "-- Assemblage du site"
+SITE=/tmp/site
+rm -rf "$SITE" && mkdir -p "$SITE"
+cp -r docs/. "$SITE/"
+cp assets/icon.png "$SITE/icon.png"
+cp -r build/web "$SITE/app"
+touch "$SITE/.nojekyll"
+
+echo "-- Publication sur la branche gh-pages"
+cd "$SITE"
+git init -q -b gh-pages
+git config user.name "aicha-build"
+git config user.email "aicha-build@users.noreply.github.com"
+git add -A
+git commit -qm "Site v$BUILD"
+git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git" gh-pages
+echo "Site publié : https://${REPO%%/*}.github.io/$NAME/"

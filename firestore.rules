@@ -54,6 +54,7 @@ service cloud.firestore {
       allow list: if signedIn() && (
         isSuper() || isManager() || isStaffOf(resource.data.shopId));
       allow create, update: if signedIn() && me() == uid;
+      allow delete: if signedIn() && me() == uid; // suppression de son compte
     }
 
     // Équipe : le Super Admin nomme tout le monde ; un responsable gère
@@ -173,6 +174,7 @@ service cloud.firestore {
           && onlyChanges(['status', 'updatedAt'])
           && request.resource.data.status == 'annulee')
       );
+      allow delete: if isSuper(); // réinitialisation
     }
 
     // ---------- Discussions ----------
@@ -430,6 +432,10 @@ service cloud.firestore {
             && getAfter(mv(request.resource.data.lastMovementId)).data.productId == id
             && getAfter(mv(request.resource.data.lastMovementId)).data.qty
                  == request.resource.data.stock - resource.data.stock)
+          ||
+          // Réinitialisation du stock par le Super Admin
+          (isSuper() && onlyChanges(['stock', 'updatedAt'])
+            && request.resource.data.stock == 0)
         );
       allow delete: if false; // désactiver plutôt que supprimer
     }
@@ -445,7 +451,8 @@ service cloud.firestore {
                 && canIn(request.resource.data.shopId, 'sales'))
             || canIn(request.resource.data.shopId, 'stock')
             || canIn(request.resource.data.shopId, 'products'));
-      allow update, delete: if false;
+      allow update: if false;
+      allow delete: if isSuper(); // réinitialisation
     }
 
     // Journées de caisse : une par vendeur et par jour (identifiant fixe).
@@ -466,7 +473,7 @@ service cloud.firestore {
         && request.resource.data.agentId == resource.data.agentId
         && (isSuper() || isManagerOf(resource.data.shopId)
             || (resource.data.agentId == me() && canIn(resource.data.shopId, 'sales')));
-      allow delete: if false;
+      allow delete: if isSuper(); // réinitialisation
     }
 
     // Ventes : jamais supprimées ; annulation possible tant que la journée est ouverte.
@@ -494,7 +501,7 @@ service cloud.firestore {
         && get(sess(resource.data.sessionId)).data.status == 'ouverte'
         && (isSuper() || isManagerOf(resource.data.shopId)
             || (resource.data.agentId == me() && canIn(resource.data.shopId, 'sales')));
-      allow delete: if false;
+      allow delete: if isSuper(); // réinitialisation
     }
 
     // Sorties de caisse.
@@ -509,15 +516,18 @@ service cloud.firestore {
         && (isSuper() || isManagerOf(request.resource.data.shopId)
             || (request.resource.data.agentId == me()
                 && canIn(request.resource.data.shopId, 'sales')));
-      allow update, delete: if false;
+      allow update: if false;
+      allow delete: if isSuper(); // réinitialisation
     }
 
     // Lettre de caisse de chaque téléphone (A, B, C…) : numéros sans doublon.
     match /shopDevices/{shopId} {
       allow read: if signedIn() && inShop(shopId);
       allow create: if signedIn() && inShop(shopId) && request.resource.data.count == 1;
-      allow update: if signedIn() && inShop(shopId)
-        && request.resource.data.count == resource.data.count + 1;
+      allow update: if signedIn() && inShop(shopId) && (
+        request.resource.data.count == resource.data.count + 1
+        // Numéros remis à 1 par le Super Admin
+        || (isSuper() && onlyChanges(['reset_sales', 'reset_docs', 'reset_calc'])));
       match /list/{deviceId} {
         allow read, create: if signedIn() && inShop(shopId);
       }
@@ -528,7 +538,8 @@ service cloud.firestore {
       allow read: if signedIn() && (isSuper() || isManagerOf(resource.data.shopId));
       allow create: if signedIn() && request.resource.data.userId == me()
         && inShop(request.resource.data.shopId);
-      allow update, delete: if false;
+      allow update: if false;
+      allow delete: if isSuper(); // réinitialisation
     }
 
     // Clients commerciaux : identifiant = boutique + téléphone (pas de doublon).
@@ -542,7 +553,7 @@ service cloud.firestore {
         && id.matches(request.resource.data.shopId + '_[0-9]+');
       allow update: if signedIn() && canCustomers(resource.data.shopId)
         && request.resource.data.shopId == resource.data.shopId;
-      allow delete: if false;
+      allow delete: if isSuper(); // réinitialisation
     }
 
     // Paiements des clients (crédits, factures) : jamais modifiés.
@@ -559,7 +570,8 @@ service cloud.firestore {
         && (request.resource.data.sessionId == ''
             || (get(sess(request.resource.data.sessionId)).data.status == 'ouverte'
                 && get(sess(request.resource.data.sessionId)).data.agentId == me()));
-      allow update, delete: if false;
+      allow update: if false;
+      allow delete: if isSuper(); // réinitialisation
     }
 
     // Modèle des devis / factures d'une boutique.
@@ -594,7 +606,7 @@ service cloud.firestore {
         && resource.data.status in ['brouillon', 'envoye', 'accepte', 'refuse', 'expire']
         && (resource.data.status == 'brouillon'
             || request.resource.data.total == resource.data.total);
-      allow delete: if false;
+      allow delete: if isSuper(); // réinitialisation
     }
 
     // Facture validée : seulement signature, ou annulation (avec motif) par
@@ -615,7 +627,65 @@ service cloud.firestore {
           && (isSuper() || isManagerOf(resource.data.shopId)
               || canIn(resource.data.shopId, 'docCancel')))
       );
+      allow delete: if isSuper(); // réinitialisation
+    }
+
+    // ================= AGPRINT'CALC =================
+    // Tarifs : Super Admin, responsable, ou agent avec la permission « tarifs »
+    // (sa boutique seulement). Chaque modification laisse une ligne d'historique.
+    function canTarifs(shopId) { return isSuper() || canIn(shopId, 'tarifs'); }
+    function pricing(shopId) { return /databases/$(database)/documents/printPricing/$(shopId); }
+    function priceHist(shopId, hid) {
+      return /databases/$(database)/documents/printPricing/$(shopId)/history/$(hid);
+    }
+    function money(v) { return v is int && v >= 0; }
+
+    match /printPricing/{shopId} {
+      allow read: if signedIn() && inShop(shopId);
+      allow create, update: if signedIn() && canTarifs(shopId)
+        && request.resource.data.shopId == shopId
+        && money(request.resource.data.pricePerM2)
+        && money(request.resource.data.designFee)
+        && money(request.resource.data.transportFee)
+        && request.resource.data.types is map
+        && request.resource.data.updatedBy == me()
+        && !exists(priceHist(shopId, request.resource.data.lastChangeId))
+        && getAfter(priceHist(shopId, request.resource.data.lastChangeId)).data.userId == me();
       allow delete: if false;
+      match /history/{hid} {
+        allow read: if signedIn() && inShop(shopId);
+        allow create: if signedIn() && canTarifs(shopId)
+          && request.resource.data.userId == me();
+        allow update, delete: if false;
+      }
+    }
+
+    // Calculs : le prix est vérifié ici avec les tarifs de la boutique ;
+    // un agent ne peut pas inventer un prix en contournant l'application.
+    function calcOk(d) {
+      let p = get(pricing(d.shopId)).data;
+      let rate = d.workType == '' ? p.pricePerM2 : p.types.get(d.workType, -1);
+      return d.qty is int && d.qty > 0
+        && d.widthCm is number && d.widthCm > 0
+        && d.heightCm is number && d.heightCm > 0
+        && d.rate == rate
+        && (d.designFee == p.designFee || (d.designFee == 0 && canTarifs(d.shopId)))
+        && (d.transportFee == p.transportFee || (d.transportFee == 0 && canTarifs(d.shopId)))
+        && math.abs(math.round(d.widthCm * d.heightCm * d.qty * d.rate / 10000)
+                    - d.printPrice) <= 1
+        && d.total == d.printPrice + d.designFee + d.transportFee;
+    }
+
+    match /printCalcs/{id} {
+      allow read: if signedIn() && inShop(resource.data.shopId);
+      allow create: if signedIn()
+        && inShop(request.resource.data.shopId)
+        && request.resource.data.createdBy == me()
+        && calcOk(request.resource.data);
+      allow update: if signedIn() && inShop(resource.data.shopId)
+        && onlyChanges(['customerName', 'customerPhone', 'customerId',
+                        'quoteId', 'invoiceId', 'updatedAt']);
+      allow delete: if isSuper(); // réinitialisation
     }
   }
 }

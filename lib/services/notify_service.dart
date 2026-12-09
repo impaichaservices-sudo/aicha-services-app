@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'dart:async';
 import 'dart:convert';
 
@@ -421,6 +422,7 @@ class PushService {
 
   /// À la déconnexion : ne plus recevoir les notifications de ce compte.
   static Future<void> signOut(String uid) async {
+    if (kIsWeb) return;
     try {
       final token = await FirebaseMessaging.instance.getToken();
       if (token != null) {

@@ -1,0 +1,89 @@
+#!/usr/bin/env bash
+# Version Play Store (fichier .aab) : Flutter récent (Android 16 / API 36),
+# sans mise à jour intégrée ni autorisations refusées par Google.
+# Appelé par ci/build.sh ; un échec ici n'empêche PAS la version normale.
+set -eo pipefail
+BUILD="$1"
+ROOT="$(pwd)"
+WORK=/tmp/play-build
+
+echo "-- Flutter récent (canal stable)"
+J=$(curl -fsSL https://storage.googleapis.com/flutter_infra_release/releases/releases_linux.json)
+ARCHIVE=$(printf '%s' "$J" | python3 -c "
+import json,sys
+d=json.load(sys.stdin); h=d['current_release']['stable']
+print([r['archive'] for r in d['releases'] if r['hash']==h][0])")
+echo "Archive : $ARCHIVE"
+rm -rf /tmp/fl && mkdir -p /tmp/fl
+curl -fsSL "https://storage.googleapis.com/flutter_infra_release/releases/$ARCHIVE" | tar -xJ -C /tmp/fl
+git config --global --add safe.directory '*'
+export PATH="/tmp/fl/flutter/bin:$PATH"
+flutter --version
+
+echo "-- Projet Play Store"
+rm -rf "$WORK" && mkdir -p "$WORK"
+cp -r lib assets packages pubspec.yaml "$WORK/"
+cd "$WORK"
+flutter create --platforms=android --org ml.aichaservices --project-name aicha_services . >/dev/null
+rm -f test/widget_test.dart
+
+M=android/app/src/main/AndroidManifest.xml
+sed -i 's#<manifest xmlns:android="http://schemas.android.com/apk/res/android"#<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools"#' "$M"
+sed -i 's#<application#<uses-permission android:name="android.permission.INTERNET"/>\n    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" tools:node="remove"/>\n    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" tools:node="remove"/>\n    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" tools:node="remove"/>\n    <application#' "$M"
+sed -i 's/android:label="aicha_services"/android:label="Aicha Services"/' "$M"
+
+echo "-- Clé d'envoi Play Store"
+PASS="${PLAY_UPLOAD_KEYSTORE%%:*}"
+printf '%s' "${PLAY_UPLOAD_KEYSTORE#*:}" | tr -d ' \r\n' | base64 -d > android/app/upload.keystore
+keytool -list -keystore android/app/upload.keystore -storepass "$PASS" | grep -i sha
+if [ -f android/app/build.gradle.kts ]; then
+  cat >> android/app/build.gradle.kts <<GRADLE
+
+android {
+    signingConfigs {
+        create("upload") {
+            storeFile = file("upload.keystore")
+            storePassword = "$PASS"
+            keyAlias = "upload"
+            keyPassword = "$PASS"
+        }
+    }
+    buildTypes {
+        getByName("release") { signingConfig = signingConfigs.getByName("upload") }
+    }
+}
+GRADLE
+  grep -n "targetSdk\|compileSdk\|minSdk" android/app/build.gradle.kts || true
+else
+  cat >> android/app/build.gradle <<GRADLE
+
+android {
+    signingConfigs {
+        upload {
+            storeFile file('upload.keystore')
+            storePassword '$PASS'
+            keyAlias 'upload'
+            keyPassword '$PASS'
+        }
+    }
+    buildTypes { release { signingConfig signingConfigs.upload } }
+}
+GRADLE
+fi
+
+echo "-- Dépendances"
+flutter pub get
+dart run flutter_launcher_icons
+
+echo "-- Compilation .aab"
+DEFINES=(--dart-define=BUILD_NUMBER=$BUILD --dart-define=PLAY_STORE=true)
+for v in FIREBASE_API_KEY FIREBASE_APP_ID FIREBASE_SENDER_ID FIREBASE_PROJECT_ID FIREBASE_STORAGE_BUCKET; do
+  if [ -n "${!v:-}" ]; then DEFINES+=("--dart-define=$v=${!v}"); fi
+done
+if ! flutter build appbundle --release --build-number=$BUILD "${DEFINES[@]}" 2>&1 | tee play.log; then
+  grep -E "(Error|error):|^e: |What went wrong" -A2 play.log | grep -v "^--$" | grep -v "^Note:" \
+    | head -25 | while IFS= read -r l; do echo "::error::PLAY $l"; done || true
+  exit 1
+fi
+cp build/app/outputs/bundle/release/app-release.aab "$ROOT/aicha-services-play.aab"
+ls -la "$ROOT/aicha-services-play.aab"

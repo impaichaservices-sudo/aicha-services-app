@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -171,7 +172,7 @@ class _SyncBannerState extends State<SyncBanner> {
   @override
   void initState() {
     super.initState();
-    if (!_watching) {
+    if (!_watching && !kIsWeb) {
       _watching = true;
       AichaMedia.watchNetwork();
     }

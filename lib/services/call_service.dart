@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'dart:async';
 
 import 'package:aicha_media/aicha_media.dart';
@@ -206,6 +207,24 @@ class CallService {
   }
 
   /// Ouvre l'écran d'appel sortant (client → équipe ou équipe → client).
+  /// Navigateur (PC) : les appels se font depuis l'application Android.
+  static bool webBlocked(BuildContext context) {
+    if (!kIsWeb) return false;
+    showDialog<void>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Appel par internet'),
+        content: const Text(
+            'Les appels et réunions par internet se font depuis l\'application '
+            'Android. Sur ordinateur, utilisez la discussion (messages, photos, fichiers).'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c), child: const Text('OK')),
+        ],
+      ),
+    );
+    return true;
+  }
+
   static void openCall(
     BuildContext context, {
     required String conversationId,
@@ -216,6 +235,7 @@ class CallService {
     required AppUser me,
   }) {
     if (current != null) return;
+    if (webBlocked(context)) return;
     final session = sessionOf(context, listen: false);
     final myName = asShop ? session.teamName(shopId) : me.name;
     Navigator.of(context).push(MaterialPageRoute(
@@ -247,6 +267,7 @@ class CallService {
     required AppUser me,
   }) {
     if (current != null || calleeUid.isEmpty) return;
+    if (webBlocked(context)) return;
     Navigator.of(context).push(MaterialPageRoute(
       fullscreenDialog: true,
       builder: (_) => CallScreen.outgoing(

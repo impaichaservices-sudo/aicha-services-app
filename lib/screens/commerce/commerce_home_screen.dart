@@ -10,7 +10,10 @@ import 'customers_screen.dart';
 import 'docs_screen.dart';
 import 'inventory_screen.dart';
 import 'pos_screen.dart';
+import 'print_calc_screen.dart';
 import 'products_screen.dart';
+import 'reset_screen.dart';
+import '../../services/print_service.dart';
 import 'reports_screen.dart';
 import 'sales_screen.dart';
 import 'templates_screen.dart';
@@ -260,6 +263,15 @@ class _CommerceHomeScreenState extends State<CommerceHomeScreen> {
               'Fiches clients, ventes à crédit, paiements',
               () => _push(CustomersScreen(shopId: _shopId)),
               color: const Color(0xFF00838F)),
+        _tile(Icons.straighten_rounded, 'Calcul impression (AGPRINT\'CALC)',
+            'Dimensions et quantité → prix automatique, devis, facture',
+            () => _push(PrintCalcScreen(shopId: _shopId)),
+            color: const Color(0xFF00897B)),
+        if (PrintService.canTarifs(s, _shopId))
+          _tile(Icons.price_change_rounded, 'Tarifs impression',
+              'Prix au m², conception, transport, types de travaux',
+              () => _push(PrintPricingScreen(shopId: _shopId)),
+              color: const Color(0xFF00897B)),
         if (s.can('docs'))
           _tile(Icons.request_quote_rounded, 'Devis', 'Créer, envoyer, transformer en facture',
               () => _push(DocsScreen(shopId: _shopId, kind: 'quote')),
@@ -296,6 +308,11 @@ class _CommerceHomeScreenState extends State<CommerceHomeScreen> {
               'Qui a fait quoi, et quand', () => _push(ActivityScreen(shopId: _shopId)),
               color: const Color(0xFF37474F)),
         ],
+        if (s.isSuper)
+          _tile(Icons.restart_alt_rounded, 'Réinitialiser les données',
+              'Repartir de zéro : ventes, caisse, factures, stock…',
+              () => _push(ResetScreen(shopId: _shopId)),
+              color: const Color(0xFFC62828)),
         const Padding(
           padding: EdgeInsets.all(12),
           child: Text(

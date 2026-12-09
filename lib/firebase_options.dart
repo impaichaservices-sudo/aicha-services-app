@@ -1,4 +1,5 @@
 import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 
 /// Configuration Firebase du projet "aicha-services" (issue de google-services.json).
 /// Ces valeurs ne sont pas secrètes : la sécurité des données est assurée par
@@ -25,7 +26,22 @@ class DefaultFirebaseOptions {
   static bool get isConfigured =>
       _apiKey.isNotEmpty && _appId.isNotEmpty && _projectId.isNotEmpty;
 
-  static FirebaseOptions get currentPlatform => FirebaseOptions(
+  // Application « Web » du projet Firebase (version ordinateur).
+  static const _envWebApiKey = String.fromEnvironment('FIREBASE_WEB_API_KEY');
+  static const _envWebAppId = String.fromEnvironment('FIREBASE_WEB_APP_ID');
+
+  static FirebaseOptions get currentPlatform => kIsWeb ? _web : _android;
+
+  static FirebaseOptions get _web => FirebaseOptions(
+        apiKey: _or(_envWebApiKey, _apiKey),
+        appId: _or(_envWebAppId, _appId),
+        messagingSenderId: _senderId,
+        projectId: _projectId,
+        authDomain: '$_projectId.firebaseapp.com',
+        storageBucket: _bucket,
+      );
+
+  static FirebaseOptions get _android => FirebaseOptions(
         apiKey: _apiKey,
         appId: _appId,
         messagingSenderId: _senderId,

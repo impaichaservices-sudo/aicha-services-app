@@ -2,6 +2,8 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
+import '../platform/web_tools.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:open_filex/open_filex.dart';
@@ -152,6 +154,10 @@ class FileService {
   /// Télécharge le fichier sur le téléphone puis l'ouvre (le lecteur du
   /// téléphone permet ensuite de l'enregistrer ou de le partager).
   static Future<void> open(String url, String name) async {
+    if (kIsWeb) {
+      await webOpenBytes(await load(url), name);
+      return;
+    }
     final path = await localPath(url, name);
     final r = await OpenFilex.open(path);
     if (r.type != ResultType.done) {

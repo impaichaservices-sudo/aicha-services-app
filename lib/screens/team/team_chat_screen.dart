@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'dart:io';
 
 import 'package:aicha_media/aicha_media.dart';
@@ -152,6 +153,7 @@ class _TeamChatScreenState extends State<TeamChatScreen> {
     final s = sessionOf(context, listen: false);
     final messenger = ScaffoldMessenger.of(context);
     if (RoomService.current != null || CallService.current != null) return;
+    if (CallService.webBlocked(context)) return;
     if (!chat.isDirect) {
       final ok = await showDialog<bool>(
         context: context,
@@ -329,7 +331,7 @@ class _TeamChatScreenState extends State<TeamChatScreen> {
           ),
         ),
         const SizedBox(width: 6),
-        v.text.trim().isEmpty
+        v.text.trim().isEmpty && !kIsWeb
             ? IconButton.filled(
                 tooltip: 'Message vocal',
                 icon: const Icon(Icons.mic_rounded),

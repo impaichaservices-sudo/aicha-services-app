@@ -64,6 +64,29 @@ class AuthService {
 
   static Future<void> signOut() => _auth.signOut();
 
+  /// Vérifie le mot de passe avant une action importante.
+  static Future<void> confirmPassword(String password) async {
+    final u = _auth.currentUser;
+    if (u == null || u.email == null) throw Exception('Vous n\'êtes pas connecté.');
+    await u.reauthenticateWithCredential(
+        EmailAuthProvider.credential(email: u.email!, password: password));
+  }
+
+  /// Suppression définitive du compte (après confirmation du mot de passe).
+  /// Le profil est effacé ; les ventes et factures restent dans la comptabilité
+  /// de la boutique (obligation légale), sans lien avec le compte supprimé.
+  static Future<void> deleteAccount(String password) async {
+    final u = _auth.currentUser;
+    if (u == null || u.email == null) throw Exception('Vous n\'êtes pas connecté.');
+    await u.reauthenticateWithCredential(
+        EmailAuthProvider.credential(email: u.email!, password: password));
+    try {
+      await FirebaseFirestore.instance.collection('users').doc(u.uid).delete();
+    } catch (_) {}
+    await u.delete();
+    await _auth.signOut();
+  }
+
   static String message(Object e) {
     if (e is FirebaseAuthException) {
       switch (e.code) {

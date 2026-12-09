@@ -19,6 +19,7 @@ import '../screens/commerce/products_screen.dart';
 import '../widgets/item_card.dart';
 import 'db.dart';
 import 'session.dart';
+import 'offline_queue.dart';
 
 /// Message reçu quand l'application est fermée ou en arrière-plan.
 /// Appel entrant : notification plein écran avec sonnerie (s'affiche aussi
@@ -54,7 +55,7 @@ class NotifyService {
   static Future<String> _endpoint() async {
     if (_url != null) return _url!;
     try {
-      final s = ShopSettings.fromDoc(await Db.settingsDoc.get());
+      final s = ShopSettings.fromDoc(await readDoc(Db.settingsDoc));
       _url = s.pushEnabled ? s.notifyUrl : '';
     } catch (_) {
       _url = '';

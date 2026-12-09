@@ -17,7 +17,8 @@ const orderStatusMessages = {
   'confirmee': 'Votre commande est confirmée. Nous la préparons.',
   'en_cours': 'Votre commande est en cours de préparation.',
   'prete': 'Votre commande est prête !',
-  'livree': 'Votre commande a été livrée / retirée. Merci de votre confiance !',
+  'livree': 'Votre commande a été livrée / retirée. Merci de votre confiance ! '
+      'Donnez-nous votre avis : ouvrez la commande et touchez « Donner mon avis ».',
   'annulee': 'Votre commande a été annulée.',
 };
 

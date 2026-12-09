@@ -15,8 +15,10 @@ import 'commerce/docs_screen.dart';
 import 'commerce/inventory_screen.dart';
 import 'commerce/pos_screen.dart';
 import 'commerce/print_calc_screen.dart';
+import '../services/print_service.dart';
 import 'commerce/products_screen.dart';
 import 'commerce/sales_screen.dart';
+import '../widgets/share_app.dart';
 
 /// Accueil très simple des agents : de gros boutons, seulement ce qui est autorisé.
 class AgentHomeScreen extends StatefulWidget {
@@ -41,6 +43,7 @@ class _AgentHomeScreenState extends State<AgentHomeScreen> {
     if (key == _key) return;
     _key = key;
     _shopId = shopId;
+    PrintService.warm(shopId);
     _session = Commerce.sessionStream(Commerce.sessionId(shopId, s.uid, dayKey(DateTime.now())));
     _orders = Db.allOrders(shopId: shopId);
     _convs = Db.allConversations(shopId: shopId, agentUid: s.agentUid);
@@ -210,6 +213,8 @@ class _AgentHomeScreenState extends State<AgentHomeScreen> {
                     () => widget.onGoTo(1), badge: unread),
                 _bigTile(Icons.straighten_rounded, 'Calcul impression', const Color(0xFF00897B),
                     () => _push(PrintCalcScreen(shopId: _shopId))),
+                _bigTile(Icons.install_mobile_rounded, 'Envoyer l\'appli', const Color(0xFF2E7D32),
+                    () => sendAppByWhatsApp(context)),
                 if (canSell || s.can('payments') || s.can('docs'))
                   _bigTile(Icons.people_alt_rounded, 'Clients et crédits', const Color(0xFF00838F),
                       () => _push(CustomersScreen(shopId: _shopId))),

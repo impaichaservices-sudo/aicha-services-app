@@ -9,6 +9,7 @@ import '../../services/session.dart';
 import '../../utils.dart';
 import 'commerce_widgets.dart';
 import 'docs_screen.dart';
+import '../../widgets/share_app.dart';
 
 /// Reste à payer par vente / facture (montant dû − paiements reçus).
 Map<String, int> paidByTarget(Iterable<Payment> list) {
@@ -315,6 +316,13 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
                                 label: const Text('WhatsApp'),
                               ),
                             ]),
+                            const SizedBox(height: 6),
+                            OutlinedButton.icon(
+                              onPressed: () =>
+                                  sendAppByWhatsApp(context, phone: c.phone, name: c.name),
+                              icon: const Icon(Icons.install_mobile_rounded),
+                              label: const Text('Envoyer l\'application'),
+                            ),
                           ]),
                         ),
                       ),

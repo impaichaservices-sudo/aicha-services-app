@@ -4,3 +4,7 @@
 - Super Admin : réinitialiser ventes, caisse, factures, stock, etc.
 - Version ordinateur pour clients et équipe ; partage de l'application
 - Règles Firebase et worker Cloudflare publiés automatiquement par GitHub
+- Calcul impression hors connexion (tarifs gardés sur l'appareil)
+- Travail hors connexion étendu (commandes, discussions, fichiers, équipe, réglages, rapports, première vente)
+- Avis des clients (accueil, qualité, délai) + rapport mensuel/annuel + propositions d'amélioration
+- Envoyer l'application à un client par WhatsApp (fiche client, après une vente, accueil agent)

@@ -8,6 +8,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:open_filex/open_filex.dart';
 import 'package:path_provider/path_provider.dart';
+import 'offline_queue.dart';
 
 class PickedUpload {
   final String name;
@@ -92,12 +93,12 @@ class FileService {
       });
       inBatch++;
       if (inBatch == 5 && i < count - 1) {
-        await batch.commit();
+        await syncWrite(batch.commit(), wait: const Duration(seconds: 20));
         batch = _fs.batch();
         inBatch = 0;
       }
     }
-    await batch.commit();
+    await syncWrite(batch.commit(), wait: const Duration(seconds: 20));
     return PickedUpload(name, 'blob:${ref.id}', bytes.length);
   }
 
@@ -127,12 +128,13 @@ class FileService {
       throw Exception('Lien de fichier inconnu.');
     }
     final id = url.substring(5);
-    final meta = await blobs.doc(id).get();
+    final meta = await readDoc(blobs.doc(id), wait: const Duration(seconds: 8));
     if (!meta.exists) throw Exception('Fichier introuvable.');
     final count = (meta.data()?['chunks'] as num?)?.toInt() ?? 0;
     final out = <int>[];
     for (var i = 0; i < count; i++) {
-      final c = await blobs.doc(id).collection('chunks').doc('$i').get();
+      final c = await readDoc(blobs.doc(id).collection('chunks').doc('$i'),
+          wait: const Duration(seconds: 15));
       final data = c.data()?['data'];
       if (data is Blob) out.addAll(data.bytes);
     }

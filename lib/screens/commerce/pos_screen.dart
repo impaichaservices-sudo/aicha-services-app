@@ -9,6 +9,7 @@ import '../../services/notify_service.dart';
 import '../../services/session.dart';
 import '../../utils.dart';
 import 'commerce_widgets.dart';
+import '../../widgets/share_app.dart';
 
 /// Caisse : « Nouvelle vente ». Fonctionne sans internet.
 class PosScreen extends StatefulWidget {
@@ -224,6 +225,8 @@ class _PosScreenState extends State<PosScreen> {
     if (v.due > 0) b.writeln('Payé : ${fcfa(v.paid)} — Reste à payer : ${fcfa(v.due)}');
     b.writeln('');
     b.writeln('Merci pour votre confiance !');
+    b.writeln();
+    b.writeln('📲 Notre application : ${AppConfig.siteUrl}');
     return b.toString();
   }
 
@@ -257,6 +260,12 @@ class _PosScreenState extends State<PosScreen> {
               icon: const Icon(Icons.chat_rounded),
               label: const Text('Reçu WhatsApp'),
             ),
+          TextButton.icon(
+            onPressed: () => sendAppByWhatsApp(c,
+                phone: v.customerPhone, name: v.customerName),
+            icon: const Icon(Icons.install_mobile_rounded),
+            label: const Text('Envoyer l\'appli'),
+          ),
           FilledButton(onPressed: () => Navigator.pop(c), child: const Text('Nouvelle vente')),
         ],
       ),

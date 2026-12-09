@@ -27,6 +27,9 @@ cd "$WORK"
 flutter create --platforms=android --org ml.aichaservices --project-name aicha_services . >/dev/null
 rm -f test/widget_test.dart
 
+# Flutter récent : quelques noms ont changé depuis Flutter 3.24
+sed -i 's/cardTheme: CardTheme(/cardTheme: CardThemeData(/' lib/theme.dart
+
 M=android/app/src/main/AndroidManifest.xml
 sed -i 's#<manifest xmlns:android="http://schemas.android.com/apk/res/android"#<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools"#' "$M"
 sed -i 's#<application#<uses-permission android:name="android.permission.INTERNET"/>\n    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" tools:node="remove"/>\n    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" tools:node="remove"/>\n    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" tools:node="remove"/>\n    <application#' "$M"

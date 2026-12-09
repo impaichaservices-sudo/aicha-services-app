@@ -687,5 +687,28 @@ service cloud.firestore {
                         'quoteId', 'invoiceId', 'updatedAt']);
       allow delete: if isSuper(); // réinitialisation
     }
+
+    // ================= Avis des clients =================
+    // Un avis par commande livrée, donné par le client qui a passé la commande.
+    function orderDoc(oid) { return /databases/$(database)/documents/orders/$(oid); }
+    function stars(v) { return v is int && v >= 1 && v <= 5; }
+    match /ratings/{oid} {
+      allow read: if signedIn() && (
+        resource.data.clientId == me()
+        || isSuper()
+        || isStaffOf(resource.data.shopId));
+      allow create: if signedIn()
+        && request.resource.data.clientId == me()
+        && get(orderDoc(oid)).data.buyerId == me()
+        && get(orderDoc(oid)).data.status == 'livree'
+        && request.resource.data.shopId == get(orderDoc(oid)).data.get('shopId', 'main')
+        && stars(request.resource.data.care)
+        && stars(request.resource.data.quality)
+        && stars(request.resource.data.delay)
+        && request.resource.data.comment is string
+        && request.resource.data.comment.size() <= 500;
+      allow update: if false;
+      allow delete: if isSuper();
+    }
   }
 }

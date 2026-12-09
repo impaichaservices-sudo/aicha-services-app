@@ -14,6 +14,7 @@ import '../../services/session.dart';
 import '../../utils.dart';
 import '../../widgets/common.dart';
 import '../../widgets/product_image.dart';
+import '../../services/offline_queue.dart';
 
 /// Gestion → Offres et nouveautés (affichées dans « Nos offres »).
 class AdminPromotionsScreen extends StatefulWidget {
@@ -216,13 +217,13 @@ class _PromotionFormScreenState extends State<PromotionFormScreen> {
                 : _targets.toList()),
       };
       if (widget.promo == null) {
-        await Db.promotions.add({
+        await syncWrite(Db.promotions.add({
           ...data,
           'active': true,
           'createdAt': FieldValue.serverTimestamp(),
-        });
+        }).then((_) {}));
       } else {
-        await Db.promotions.doc(widget.promo!.id).update(data);
+        await syncWrite(Db.promotions.doc(widget.promo!.id).update(data));
       }
       if (_notify) {
         final shops = (data['shops'] as List).map((e) => e.toString()).toList();
@@ -249,7 +250,7 @@ class _PromotionFormScreenState extends State<PromotionFormScreen> {
   }
 
   Future<void> _delete() async {
-    await Db.promotions.doc(widget.promo!.id).delete();
+    await syncWrite(Db.promotions.doc(widget.promo!.id).delete());
     if (mounted) Navigator.of(context).pop();
   }
 

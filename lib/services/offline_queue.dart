@@ -12,6 +12,41 @@ import '../nav.dart';
 import 'db.dart';
 
 /// État de synchronisation affiché en haut de l'application.
+/// Écriture Firestore « hors connexion d'abord » : appliquée tout de suite sur
+/// l'appareil, envoyée au serveur dès que la connexion revient. On n'attend
+/// jamais plus de [wait] (sinon l'écran resterait bloqué sans Internet).
+Future<void> syncWrite(Future<void> write,
+    {Duration wait = const Duration(milliseconds: 1500)}) async {
+  SyncStatus.trackWrite(write);
+  try {
+    await write.timeout(wait);
+  } on TimeoutException {
+    // en attente de connexion : partira tout seul
+  }
+}
+
+/// Lecture d'un document : serveur si possible (au plus [wait]),
+/// sinon la copie gardée sur l'appareil.
+Future<DocumentSnapshot<Map<String, dynamic>>> readDoc(
+    DocumentReference<Map<String, dynamic>> ref,
+    {Duration wait = const Duration(seconds: 4)}) async {
+  try {
+    return await ref.get().timeout(wait);
+  } catch (_) {
+    return ref.get(const GetOptions(source: Source.cache));
+  }
+}
+
+/// Lecture d'une liste : serveur si possible, sinon la copie de l'appareil.
+Future<QuerySnapshot<Map<String, dynamic>>> readQuery(Query<Map<String, dynamic>> q,
+    {Duration wait = const Duration(seconds: 6)}) async {
+  try {
+    return await q.get().timeout(wait);
+  } catch (_) {
+    return q.get(const GetOptions(source: Source.cache));
+  }
+}
+
 class SyncStatus {
   /// Nombre d'envois en attente (messages + commandes).
   static final pending = ValueNotifier<int>(0);

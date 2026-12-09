@@ -8,6 +8,7 @@ import '../models/team_chat.dart';
 import 'db.dart';
 import 'notify_service.dart';
 import 'session.dart';
+import 'offline_queue.dart';
 
 /// Discussions internes de l'équipe : groupe de toute l'équipe, groupes de
 /// réunion, messages privés entre collègues.
@@ -89,9 +90,9 @@ class TeamService {
     for (final shop in shops) {
       try {
         final ref = chats.doc(shopChatId(shop.id));
-        final d = await ref.get();
+        final d = await readDoc(ref);
         if (d.exists) continue;
-        await ref.set({
+        await syncWrite(ref.set({
           'type': 'shop',
           'shopId': shop.id,
           'name': "Toute l'équipe · ${shop.name}",
@@ -102,7 +103,7 @@ class TeamService {
           'lastAt': FieldValue.serverTimestamp(),
           'readBy': <String, dynamic>{},
           'createdBy': s.uid,
-        });
+        }));
       } catch (_) {}
     }
   }
@@ -133,20 +134,30 @@ class TeamService {
   }) async {
     final id = directId(me, other.uid);
     final ref = chats.doc(id);
-    final d = await ref.get();
-    if (!d.exists) {
-      await ref.set({
-        'type': 'direct',
-        'shopId': other.shopId,
-        'name': '',
-        'members': [me, other.uid],
-        'memberNames': {me: myName, other.uid: other.name},
+    bool? exists;
+    try {
+      exists = (await readDoc(ref)).exists;
+    } catch (_) {
+      exists = null; // hors connexion et jamais ouverte sur ce téléphone
+    }
+    final base = {
+      'type': 'direct',
+      'shopId': other.shopId,
+      'name': '',
+      'members': [me, other.uid],
+      'memberNames': {me: myName, other.uid: other.name},
+      'createdBy': me,
+    };
+    if (exists == false) {
+      await syncWrite(ref.set({
+        ...base,
         'lastMessage': '',
         'lastSender': '',
         'lastAt': FieldValue.serverTimestamp(),
         'readBy': <String, dynamic>{},
-        'createdBy': me,
-      });
+      }));
+    } else if (exists == null) {
+      await syncWrite(ref.set(base, SetOptions(merge: true)));
     }
     return id;
   }
@@ -160,7 +171,7 @@ class TeamService {
     required List<TeamPerson> members,
   }) async {
     final ref = chats.doc();
-    await ref.set({
+    await syncWrite(ref.set({
       'type': 'group',
       'shopId': shopId,
       'name': name,
@@ -171,7 +182,7 @@ class TeamService {
       'lastAt': FieldValue.serverTimestamp(),
       'readBy': {me: FieldValue.serverTimestamp()},
       'createdBy': me,
-    });
+    }));
     return ref.id;
   }
 
@@ -205,7 +216,8 @@ class TeamService {
     });
     final commit = batch.commit();
     // Hors connexion : envoyé automatiquement au retour d'internet.
-    await commit.timeout(const Duration(seconds: 8), onTimeout: () {});
+    SyncStatus.trackWrite(commit);
+    await commit.timeout(const Duration(seconds: 3), onTimeout: () {});
     final title = chat.isDirect ? '💬 $myName' : '👥 ${chat.name}';
     final body = chat.isDirect ? preview : '$myName : $preview';
     NotifyService.team(
@@ -220,7 +232,7 @@ class TeamService {
 
   static Future<void> markRead(String chatId, String me) async {
     try {
-      await chats.doc(chatId).update({'readBy.$me': FieldValue.serverTimestamp()});
+      await syncWrite(chats.doc(chatId).update({'readBy.$me': FieldValue.serverTimestamp()}));
     } catch (_) {}
   }
 }

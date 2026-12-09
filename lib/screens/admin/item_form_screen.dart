@@ -12,6 +12,7 @@ import '../../models/catalog_item.dart';
 import '../../services/db.dart';
 import '../../services/session.dart';
 import '../../widgets/product_image.dart';
+import '../../services/offline_queue.dart';
 
 /// Ajout / modification d'un service du catalogue.
 class ItemFormScreen extends StatefulWidget {
@@ -107,13 +108,13 @@ class _ItemFormScreenState extends State<ItemFormScreen> {
         'booked': training ? (int.tryParse(_booked.text) ?? 0) : 0,
       };
       if (_editing) {
-        await Db.catalog.doc(widget.item!.id).update(data);
+        await syncWrite(Db.catalog.doc(widget.item!.id).update(data));
       } else {
-        await Db.catalog.add({
+        await syncWrite(Db.catalog.add({
           ...data,
           'active': true,
           'createdAt': FieldValue.serverTimestamp(),
-        });
+        }).then((_) {}));
       }
       navigator.pop();
       messenger.showSnackBar(const SnackBar(content: Text('Service enregistré')));
@@ -141,7 +142,7 @@ class _ItemFormScreenState extends State<ItemFormScreen> {
       ),
     );
     if (ok != true) return;
-    await Db.catalog.doc(widget.item!.id).delete();
+    await syncWrite(Db.catalog.doc(widget.item!.id).delete());
     if (mounted) Navigator.of(context).pop();
   }
 

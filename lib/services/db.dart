@@ -121,12 +121,12 @@ class Db {
           .snapshots()
           .map((s) => s.docs);
 
-  static Future<void> closeReset(String id, String by) => resetRequests
+  static Future<void> closeReset(String id, String by) => syncWrite(resetRequests
       .doc(id)
-      .update({'status': 'traitee', 'doneBy': by, 'doneAt': FieldValue.serverTimestamp()});
+      .update({'status': 'traitee', 'doneBy': by, 'doneAt': FieldValue.serverTimestamp()}));
 
   static Future<void> updateProfile(String uid, Map<String, dynamic> data) =>
-      users.doc(uid).set(data, SetOptions(merge: true));
+      syncWrite(users.doc(uid).set(data, SetOptions(merge: true)));
 
   /// Super Admin = UID inscrit dans config.dart, ou document admins/{uid}.
   static Stream<bool> isAdmin(String uid) => AppConfig.adminUids.contains(uid)
@@ -142,15 +142,15 @@ class Db {
       settingsDoc.snapshots().map(ShopSettings.fromDoc);
 
   static Future<void> saveSettings(ShopSettings s) =>
-      settingsDoc.set(s.toMap(), SetOptions(merge: true));
+      syncWrite(settingsDoc.set(s.toMap(), SetOptions(merge: true)));
 
   // ---------------- Boutiques ----------------
   static Stream<List<Shop>> allShops() => shops.snapshots().map((s) =>
       s.docs.map(Shop.fromDoc).toList()..sort((a, b) => a.name.compareTo(b.name)));
 
-  static Future<void> saveShop(String? id, Map<String, dynamic> data) => id == null
-      ? shops.add({...data, 'createdAt': FieldValue.serverTimestamp()})
-      : shops.doc(id).set(data, SetOptions(merge: true));
+  static Future<void> saveShop(String? id, Map<String, dynamic> data) => syncWrite(id == null
+      ? shops.add({...data, 'createdAt': FieldValue.serverTimestamp()}).then((_) {})
+      : shops.doc(id).set(data, SetOptions(merge: true)));
 
   // ---------------- Équipe (responsables, agents) ----------------
   static Stream<StaffMember?> staffStream(String uid) => staff
@@ -166,10 +166,9 @@ class Db {
       ..sort((a, b) => a.name.compareTo(b.name)));
   }
 
-  static Future<void> saveStaff(StaffMember m) =>
-      staff.doc(m.uid).set(m.toMap());
+  static Future<void> saveStaff(StaffMember m) => syncWrite(staff.doc(m.uid).set(m.toMap()));
 
-  static Future<void> removeStaff(String uid) => staff.doc(uid).delete();
+  static Future<void> removeStaff(String uid) => syncWrite(staff.doc(uid).delete());
 
   // ---------------- Catalogue ----------------
   static Stream<List<CatalogItem>> catalogItems({bool onlyActive = true}) {
@@ -180,7 +179,7 @@ class Db {
   }
 
   static Future<CatalogItem?> catalogItem(String id) async {
-    final d = await catalog.doc(id).get();
+    final d = await readDoc(catalog.doc(id));
     return d.exists ? CatalogItem.fromDoc(d) : null;
   }
 
@@ -306,12 +305,12 @@ class Db {
   /// Change le statut et prévient le client dans la discussion de la commande.
   static Future<void> setOrderStatus(ShopOrder o, String status,
       {String senderId = '', String senderName = '', String agentName = ''}) async {
-    await orders.doc(o.id).update({
+    await syncWrite(orders.doc(o.id).update({
       'status': status,
       'updatedAt': FieldValue.serverTimestamp(),
       if (senderId.isNotEmpty) 'handledBy': senderId,
       if (agentName.isNotEmpty) 'handledByName': agentName,
-    });
+    }));
     final msg = orderStatusMessages[status];
     if (msg != null && senderId.isNotEmpty) {
       try {
@@ -338,20 +337,20 @@ class Db {
     }
   }
 
-  static Future<void> cancelOrder(String orderId) => orders.doc(orderId).update({
+  static Future<void> cancelOrder(String orderId) => syncWrite(orders.doc(orderId).update({
         'status': 'annulee',
         'updatedAt': FieldValue.serverTimestamp(),
-      });
+      }));
 
   static Future<void> setQuote(String orderId, int amount, String note,
           {String agentId = '', String agentName = ''}) =>
-      orders.doc(orderId).update({
+      syncWrite(orders.doc(orderId).update({
         'quotedTotal': amount,
         'adminNote': note,
         if (agentId.isNotEmpty) 'handledBy': agentId,
         if (agentName.isNotEmpty) 'handledByName': agentName,
         'updatedAt': FieldValue.serverTimestamp(),
-      });
+      }));
 
   // ---------------- Discussions ----------------
   static String generalConversationId(String clientUid) => 'c_$clientUid';
@@ -487,7 +486,7 @@ class Db {
     required String teamName,
   }) async {
     final ref = conversations.doc(conversationId);
-    final data = (await ref.get()).data() ?? {};
+    final data = (await readDoc(ref)).data() ?? {};
     // 1. Trace dans la discussion (pendant qu'on y a encore accès)
     await sendMessage(
       conversationId: conversationId,
@@ -500,7 +499,7 @@ class Db {
       notify: false,
     );
     // 2. Nouveau responsable
-    await ref.update({'assignedTo': toUid, 'assignedName': toName});
+    await syncWrite(ref.update({'assignedTo': toUid, 'assignedName': toName}));
     // 3. Prévenir la personne
     NotifyService.toMember(
       uid: toUid,
@@ -655,7 +654,7 @@ class Db {
 
   // ---------------- Fichiers ----------------
   static Future<void> addFile(Map<String, dynamic> data) =>
-      files.add({...data, 'createdAt': FieldValue.serverTimestamp()});
+      syncWrite(files.add({...data, 'createdAt': FieldValue.serverTimestamp()}).then((_) {}));
 
   static Stream<List<FileRecord>> myFiles(String uid) => files
       .where('ownerId', isEqualTo: uid)
@@ -665,7 +664,7 @@ class Db {
 
   // ---------------- Journal des notifications commerciales ----------------
   static Future<void> logNotification(Map<String, dynamic> data) =>
-      notifications.add({...data, 'createdAt': FieldValue.serverTimestamp()});
+      syncWrite(notifications.add({...data, 'createdAt': FieldValue.serverTimestamp()}).then((_) {}));
 
   // ---------------- Notifications dans l'application (cloche) ----------------
   static Future<void> addInbox(Map<String, dynamic> data) async {
@@ -674,12 +673,12 @@ class Db {
       return t.length <= n ? t : '${t.substring(0, n - 1)}…';
     }
     try {
-      await inbox.add({
+      await syncWrite(inbox.add({
         ...data,
         'title': cut(data['title'], 150),
         'body': cut(data['body'], 600),
         'createdAt': FieldValue.serverTimestamp(),
-      });
+      }).then((_) {}));
     } catch (_) {}
   }
 
@@ -717,6 +716,6 @@ class Db {
   }
 
   /// Marque comme vus (field : inboxSeenAt, ordersSeenAt ou staffSeenAt).
-  static Future<void> markSeen(String uid, String field) =>
-      users.doc(uid).set({field: FieldValue.serverTimestamp()}, SetOptions(merge: true));
+  static Future<void> markSeen(String uid, String field) => syncWrite(
+      users.doc(uid).set({field: FieldValue.serverTimestamp()}, SetOptions(merge: true)));
 }

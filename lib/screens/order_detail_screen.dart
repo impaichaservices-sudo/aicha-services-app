@@ -10,6 +10,7 @@ import '../services/call_service.dart';
 import '../utils.dart';
 import '../widgets/common.dart';
 import 'chat_screen.dart';
+import 'reviews_screen.dart';
 
 /// Détail d'une commande côté client : progression, récapitulatif, discussion.
 class OrderDetailScreen extends StatelessWidget {
@@ -204,6 +205,10 @@ class OrderDetailScreen extends StatelessWidget {
                         ),
                       ),
                     ),
+                    if (o.status == 'livree') ...[
+                      const SizedBox(height: 12),
+                      RatingCard(order: o),
+                    ],
                     if (o.status == 'nouvelle') ...[
                       const SizedBox(height: 12),
                       OutlinedButton(

@@ -211,6 +211,31 @@ export default {
             showSignature: j.showSignature !== false,
           },
         });
+      } else if (body.action === 'ai_reviews') {
+        // Analyse des avis clients (Workers AI, gratuit). Reçoit des moyennes
+        // et des commentaires sans nom ni téléphone de client.
+        if (!isSuper && !(staffActive && staff.role === 'manager')) throw httpErr(403, 'interdit');
+        if (!env.AI) throw httpErr(501, 'IA non configurée');
+        const comments = (Array.isArray(body.comments) ? body.comments : [])
+          .slice(0, 60).map((c) => '- ' + cut(c, 200)).join('\n');
+        const sys =
+          "Tu es un conseiller qualité pour une boutique d'impression, personnalisation et " +
+          'formation au Mali. On te donne les notes moyennes des clients (sur 5) pour : ' +
+          'prise en charge par les agents, qualité du service, délai de livraison, ' +
+          'puis des commentaires. Réponds en français simple, sans jargon, avec : ' +
+          '1) 3 points forts, 2) 3 problèmes principaux, 3) 5 actions concrètes et faciles ' +
+          'à appliquer, de la plus urgente à la moins urgente. Phrases courtes. ' +
+          "N'invente aucun chiffre qui n'est pas dans les données.";
+        const out = await env.AI.run('@cf/meta/llama-3.1-8b-instruct', {
+          messages: [
+            { role: 'system', content: sys },
+            { role: 'user', content: cut(body.summary, 1500) + '\nCommentaires :\n' + comments },
+          ],
+          max_tokens: 700,
+        });
+        const text = String((out && (out.response || out.result)) || '').trim();
+        if (!text) throw httpErr(502, 'réponse IA vide');
+        return json({ ok: true, text: cut(text, 4000) });
       } else if (body.action === 'test_call') {
         // Appel test vers les téléphones de l'utilisateur lui-même.
         if (body.check) return json({ ok: true });

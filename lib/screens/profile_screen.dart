@@ -17,6 +17,7 @@ import 'call_settings_screen.dart';
 import 'my_files_screen.dart';
 import 'orders_screen.dart';
 import 'shop_picker_screen.dart';
+import '../widgets/share_app.dart';
 
 /// Profil : mes infos, raccourcis, notifications, contact, à propos.
 class ProfileScreen extends StatelessWidget {
@@ -266,12 +267,8 @@ class ProfileScreen extends StatelessWidget {
                   _tile(Icons.chat_rounded, 'WhatsApp : ${s.whatsapp}',
                       () => launchUrl(whatsappUri(s.whatsapp),
                           mode: LaunchMode.externalApplication)),
-                _tile(Icons.share_rounded, 'Partager l\'application', () {
-                  final text = 'Commandez chez ${AppConfig.shortName} : application '
-                      'pour téléphone et ordinateur ici ${AppConfig.siteUrl}';
-                  launchUrl(Uri.parse('https://wa.me/?text=${Uri.encodeComponent(text)}'),
-                      mode: LaunchMode.externalApplication);
-                }),
+                _tile(Icons.share_rounded, 'Partager l\'application par WhatsApp',
+                    () => sendAppByWhatsApp(context)),
                 _tile(Icons.info_outline_rounded, 'À propos d\'${AppConfig.shortName}',
                     () => _about(context)),
                 if (!AppConfig.playStore && !AppConfig.isWeb) const UpdateTile(),

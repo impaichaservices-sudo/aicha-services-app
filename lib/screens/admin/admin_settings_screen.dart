@@ -7,6 +7,7 @@ import '../../models/shop.dart';
 import '../../models/shop_settings.dart';
 import '../../services/db.dart';
 import '../../services/notify_service.dart';
+import '../../services/offline_queue.dart';
 
 /// Super Admin : paramètres généraux + fichiers (Cloudinary) + notifications.
 /// Responsable : réglages de sa boutique.
@@ -42,7 +43,7 @@ class _AdminSettingsScreenState extends State<AdminSettingsScreen> {
   Future<void> _load() async {
     try {
       if (_global) {
-        final s = ShopSettings.fromDoc(await Db.settingsDoc.get());
+        final s = ShopSettings.fromDoc(await readDoc(Db.settingsDoc));
         _phone.text = s.phone;
         _whatsapp.text = s.whatsapp;
         _address.text = s.address;
@@ -52,7 +53,7 @@ class _AdminSettingsScreenState extends State<AdminSettingsScreen> {
         _preset.text = s.cloudinaryPreset;
         _notify.text = s.notifyUrl;
       } else {
-        final s = Shop.fromDoc(await Db.shops.doc(widget.shopId).get());
+        final s = Shop.fromDoc(await readDoc(Db.shops.doc(widget.shopId)));
         _phone.text = s.phone;
         _whatsapp.text = s.whatsapp;
         _address.text = s.address;
@@ -89,13 +90,13 @@ class _AdminSettingsScreenState extends State<AdminSettingsScreen> {
         ));
         NotifyService.resetCache();
       } else {
-        await Db.shops.doc(widget.shopId).update({
+        await syncWrite(Db.shops.doc(widget.shopId).update({
           'phone': _phone.text.trim(),
           'whatsapp': _whatsapp.text.trim(),
           'address': _address.text.trim(),
           'hours': _hours.text.trim(),
           'deliveryFee': int.tryParse(_fee.text) ?? 0,
-        });
+        }));
       }
       messenger.showSnackBar(const SnackBar(content: Text('Réglages enregistrés')));
     } catch (e) {

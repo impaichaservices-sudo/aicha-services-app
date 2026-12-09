@@ -25,9 +25,12 @@ class PrintPricing {
   /// Prix au m² pour un type de travail ('' = tarif général).
   int rateFor(String type) => type.isEmpty ? pricePerM2 : (types[type] ?? pricePerM2);
 
-  factory PrintPricing.fromDoc(String shopId, DocumentSnapshot<Map<String, dynamic>> d) {
-    final m = d.data() ?? const <String, dynamic>{};
+  factory PrintPricing.fromDoc(String shopId, DocumentSnapshot<Map<String, dynamic>> d) =>
+      PrintPricing.fromMap(shopId, d.data() ?? const <String, dynamic>{});
+
+  factory PrintPricing.fromMap(String shopId, Map<String, dynamic> m) {
     final t = m['types'];
+    final at = m['updatedAt'];
     return PrintPricing(
       shopId: shopId,
       pricePerM2: (m['pricePerM2'] as num?)?.toInt() ?? 0,
@@ -37,9 +40,18 @@ class PrintPricing {
           ? t.map((k, v) => MapEntry(k.toString(), (v as num?)?.toInt() ?? 0))
           : const {},
       updatedByName: (m['updatedByName'] ?? '') as String,
-      updatedAt: (m['updatedAt'] as Timestamp?)?.toDate(),
+      updatedAt: at is Timestamp
+          ? at.toDate()
+          : (at is int ? DateTime.fromMillisecondsSinceEpoch(at) : null),
     );
   }
+
+  /// Pour la copie gardée sur l'appareil.
+  Map<String, dynamic> toLocal() => {
+        ...values(),
+        'updatedByName': updatedByName,
+        if (updatedAt != null) 'updatedAt': updatedAt!.millisecondsSinceEpoch,
+      };
 
   Map<String, dynamic> values() => {
         'pricePerM2': pricePerM2,

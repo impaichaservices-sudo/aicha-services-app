@@ -13,10 +13,12 @@ import 'pos_screen.dart';
 import 'print_calc_screen.dart';
 import 'products_screen.dart';
 import 'reset_screen.dart';
+import '../reviews_screen.dart';
 import '../../services/print_service.dart';
 import 'reports_screen.dart';
 import 'sales_screen.dart';
 import 'templates_screen.dart';
+import '../../widgets/share_app.dart';
 
 /// GESTION COMMERCIALE : caisse, stock, clôtures.
 class CommerceHomeScreen extends StatefulWidget {
@@ -51,6 +53,7 @@ class _CommerceHomeScreenState extends State<CommerceHomeScreen> {
     final key = '$_shopId|${s.uid}|$today';
     if (key == _key) return;
     _key = key;
+    PrintService.warm(_shopId);
     _session = Commerce.sessionStream(Commerce.sessionId(_shopId, s.uid, today));
     _products = Commerce.productsOf(_shopId);
     _todayShop = _seesShop(s) ? Commerce.salesOfDay(_shopId, today) : null;
@@ -308,6 +311,15 @@ class _CommerceHomeScreenState extends State<CommerceHomeScreen> {
               'Qui a fait quoi, et quand', () => _push(ActivityScreen(shopId: _shopId)),
               color: const Color(0xFF37474F)),
         ],
+        _tile(Icons.install_mobile_rounded, 'Envoyer l\'application à un client',
+            'Par WhatsApp : lien de téléchargement et boutique en ligne',
+            () => sendAppByWhatsApp(context),
+            color: const Color(0xFF2E7D32)),
+        if (s.isSuper || (s.staff?.isManager ?? false) || s.can('reports'))
+          _tile(Icons.reviews_rounded, 'Avis des clients',
+              'Notes, rapport mensuel / annuel et améliorations',
+              () => _push(ReviewsReportScreen(shopId: s.isSuper ? '' : _shopId)),
+              color: const Color(0xFFF9A825)),
         if (s.isSuper)
           _tile(Icons.restart_alt_rounded, 'Réinitialiser les données',
               'Repartir de zéro : ventes, caisse, factures, stock…',

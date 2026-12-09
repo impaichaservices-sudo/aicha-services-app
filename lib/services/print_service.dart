@@ -20,8 +20,35 @@ class PrintService {
   /// Fiche client de la caisse : seulement si l'agent a le droit (sinon tout serait refusé).
   static bool _canCustomers(Session s) => s.can('sales') || s.can('docs') || s.can('payments');
 
-  static Stream<PrintPricing> pricing(String shopId) =>
-      pricingRef(shopId).snapshots().map((d) => PrintPricing.fromDoc(shopId, d));
+  /// Tarifs : la copie gardée sur l'appareil s'affiche tout de suite (même sans
+  /// connexion), puis elle est mise à jour dès qu'Internet revient.
+  static final Map<String, PrintPricing> _mem = {};
+
+  static Stream<PrintPricing> pricing(String shopId) async* {
+    var known = _mem[shopId];
+    if (known == null) {
+      final local = await Commerce.localGet('pricing_$shopId');
+      if (local != null) known = _mem[shopId] = PrintPricing.fromMap(shopId, local);
+    }
+    if (known != null) yield known;
+    await for (final d in pricingRef(shopId).snapshots(includeMetadataChanges: true)) {
+      if (!d.exists && known != null && d.metadata.isFromCache) continue;
+      final p = PrintPricing.fromDoc(shopId, d);
+      if (d.exists) {
+        _mem[shopId] = p;
+        known = p;
+        Commerce.localSet('pricing_$shopId', p.toLocal());
+      }
+      yield p;
+    }
+  }
+
+  /// À l'ouverture de l'accueil : garde les tarifs à jour pour le travail hors connexion.
+  static final Map<String, Object> _warm = {};
+  static void warm(String shopId) {
+    if (shopId.isEmpty || _warm.containsKey(shopId)) return;
+    _warm[shopId] = pricing(shopId).listen((_) {}, onError: (_) {});
+  }
 
   static Stream<List<Map<String, dynamic>>> history(String shopId) => pricingRef(shopId)
       .collection('history')
@@ -54,6 +81,8 @@ class PrintService {
     Commerce.log(b, s, now.shopId, 'modification_tarifs', 'printPricing', now.shopId, dev,
         {'ancien': old.values(), 'nouveau': now.values()});
     Commerce.commit(b);
+    _mem[now.shopId] = now;
+    await Commerce.localSet('pricing_${now.shopId}', now.toLocal());
   }
 
   static Stream<List<PrintCalc>> calcsOf(String shopId) =>

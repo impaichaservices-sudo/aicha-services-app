@@ -73,6 +73,22 @@ class Commerce {
     } catch (_) {}
   }
 
+  /// Copie locale (sur le téléphone / l'ordinateur) de petites données, ex. tarifs.
+  static Future<Map<String, dynamic>?> localGet(String key) async {
+    final d = await _loadDevice();
+    final v = (d['local'] as Map?)?[key];
+    return v is Map ? Map<String, dynamic>.from(v) : null;
+  }
+
+  static Future<void> localSet(String key, Map<String, dynamic> value) async {
+    final d = await _loadDevice();
+    final local = Map<String, dynamic>.from(d['local'] as Map? ?? {});
+    if (jsonEncode(local[key]) == jsonEncode(value)) return;
+    local[key] = value;
+    d['local'] = local;
+    await _saveDevice();
+  }
+
   static Future<String> deviceId() async => (await _loadDevice())['id'] as String;
 
   static String _letters(int i) {
@@ -86,12 +102,40 @@ class Commerce {
   }
 
   /// Lettre du téléphone pour une boutique (A, B, C…). Donnée une seule fois,
-  /// la première fois (connexion nécessaire), puis gardée sur le téléphone.
+  /// la première fois avec connexion, puis gardée sur le téléphone.
+  /// Sans connexion la toute première fois : lettre provisoire (P + 3 signes
+  /// propres à ce téléphone) pour pouvoir vendre quand même ; la vraie lettre
+  /// est demandée en arrière-plan dès que la connexion revient.
   static Future<String> deviceLetter(Session s, String shopId) async {
     final d = await _loadDevice();
     final letters = Map<String, dynamic>.from(d['letters'] as Map? ?? {});
     final known = letters[shopId];
     if (known is String && known.isNotEmpty) return known;
+    final tmp = (d['tmpLetters'] as Map?)?[shopId];
+    if (tmp is String && tmp.isNotEmpty) {
+      _askLetter(s, shopId).catchError((_) => ''); // en arrière-plan
+      return tmp;
+    }
+    try {
+      return await _askLetter(s, shopId).timeout(const Duration(seconds: 8));
+    } catch (_) {
+      final id = (d['id'] as String).toUpperCase().replaceAll(RegExp(r'[^A-Z0-9]'), '');
+      final p = 'P${(id + '000').substring(0, 3)}';
+      final tl = Map<String, dynamic>.from(d['tmpLetters'] as Map? ?? {});
+      tl[shopId] = p;
+      d['tmpLetters'] = tl;
+      await _saveDevice();
+      return p;
+    }
+  }
+
+  static final Map<String, Future<String>> _asking = {};
+
+  static Future<String> _askLetter(Session s, String shopId) =>
+      _asking[shopId] ??= _realLetter(s, shopId).whenComplete(() => _asking.remove(shopId));
+
+  static Future<String> _realLetter(Session s, String shopId) async {
+    final d = await _loadDevice();
     final ref = _fs.collection('shopDevices').doc(shopId);
     final id = d['id'] as String;
     final letter = await _fs.runTransaction<String>((t) async {
@@ -106,9 +150,13 @@ class Commerce {
         'at': FieldValue.serverTimestamp(),
       });
       return l;
-    }).timeout(const Duration(seconds: 15));
+    }).timeout(const Duration(seconds: 20));
+    final letters = Map<String, dynamic>.from(d['letters'] as Map? ?? {});
     letters[shopId] = letter;
     d['letters'] = letters;
+    final tl = Map<String, dynamic>.from(d['tmpLetters'] as Map? ?? {});
+    tl.remove(shopId);
+    d['tmpLetters'] = tl;
     await _saveDevice();
     return letter;
   }
@@ -662,10 +710,9 @@ class Commerce {
     final out = <QueryDocumentSnapshot<Map<String, dynamic>>>[];
     for (var i = 0; i < days.length; i += 30) {
       final chunk = days.sublist(i, i + 30 > days.length ? days.length : i + 30);
-      final q = await col
+      final q = await readQuery(col
           .where('shopId', isEqualTo: shopId)
-          .where('day', whereIn: chunk)
-          .get();
+          .where('day', whereIn: chunk));
       out.addAll(q.docs);
     }
     return out;

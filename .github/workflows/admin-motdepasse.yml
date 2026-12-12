@@ -1,0 +1,52 @@
+name: Nouveau mot de passe Super Admin
+
+# À lancer à la main (onglet Actions) seulement si le mot de passe du compte
+# Super Admin est oublié. Le nouveau mot de passe est lu dans le secret
+# NEW_ADMIN_PASSWORD : il n'apparaît jamais dans les journaux.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  motdepasse:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+      NEW_ADMIN_PASSWORD: ${{ secrets.NEW_ADMIN_PASSWORD }}
+      SUPER_UID: JJj2RolSbmVlWc3n4qT6NvAhxZ63
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Changer le mot de passe
+        run: |
+          if [ -z "$FIREBASE_SERVICE_ACCOUNT" ] || [ -z "$NEW_ADMIN_PASSWORD" ]; then
+            echo "::error::Secrets FIREBASE_SERVICE_ACCOUNT et NEW_ADMIN_PASSWORD obligatoires."
+            exit 1
+          fi
+          if [ ${#NEW_ADMIN_PASSWORD} -lt 6 ]; then
+            echo "::error::Le mot de passe doit avoir au moins 6 caractères."
+            exit 1
+          fi
+          mkdir w && cd w
+          npm init -y >/dev/null
+          npm install --silent firebase-admin@12
+          cat > go.js <<'JS'
+          const admin = require('firebase-admin');
+          admin.initializeApp({
+            credential: admin.credential.cert(JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT)),
+          });
+          (async () => {
+            const uid = process.env.SUPER_UID;
+            const u = await admin.auth().getUser(uid);
+            await admin.auth().updateUser(uid, { password: process.env.NEW_ADMIN_PASSWORD });
+            const email = u.email || '';
+            const num = email.split('@')[0];
+            const masked = num.length > 4 ? '*'.repeat(num.length - 4) + num.slice(-4) : num;
+            console.log('Mot de passe changé pour le compte Super Admin (numéro ' + masked + ').');
+          })().catch((e) => { console.error('Erreur : ' + (e.message || e)); process.exit(1); });
+          JS
+          node go.js

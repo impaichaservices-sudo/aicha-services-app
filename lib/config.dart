@@ -21,12 +21,12 @@ class AppConfig {
 
   /// Site de l'application (page de téléchargement + boutique en ligne).
   static const siteUrl = 'https://aichaservices.com/';
-  static const androidApkUrl =
-      'https://github.com/impaichaservices-sudo/aicha-services-app/releases/latest/download/aicha-services.apk';
+  static const androidApkUrl = 'https://aichaservices.com/aicha-services.apk';
 
   /// Pages publiques (GitHub Pages du dépôt).
   static const privacyUrl =
       'https://aichaservices.com/confidentialite.html';
+  static const downloadPageUrl = 'https://aichaservices.com/telecharger.html';
   static const deleteAccountUrl =
       'https://aichaservices.com/suppression-compte.html';
   static const tagline = 'Impression • Personnalisation • Formation';

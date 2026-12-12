@@ -17,6 +17,7 @@ import 'custom_request_screen.dart';
 import 'inbox_screen.dart';
 import 'shop_picker_screen.dart';
 import '../widgets/login_gate.dart';
+import '../widgets/install_banner.dart';
 
 /// Accueil : en-tête, recherche, catégories, Nos offres, Services populaires,
 /// tous les services.
@@ -76,6 +77,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
           return CustomScrollView(
             slivers: [
               SliverToBoxAdapter(child: _header(cartCount, session)),
+              const SliverToBoxAdapter(child: InstallBanner()),
               SliverToBoxAdapter(child: _annonces(shopId)),
               SliverToBoxAdapter(child: _categories()),
               if (!snap.hasData)

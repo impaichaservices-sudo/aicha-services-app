@@ -30,7 +30,9 @@ rm -f test/widget_test.dart
 # Flutter récent : quelques noms ont changé depuis Flutter 3.24
 sed -i 's/cardTheme: CardTheme(/cardTheme: CardThemeData(/' lib/theme.dart
 # Modules trop anciens pour le nouveau Flutter : on prend leur dernière version
-sed -i -E 's/^(\s*flutter_webrtc:).*/\1 any/' pubspec.yaml
+# On force la version 1.x (la 0.12 ne compile plus avec le nouveau Flutter).
+sed -i -E 's/^(\s*flutter_webrtc:).*/\1 ">=1.0.0 <2.0.0"/' pubspec.yaml
+printf '\ndependency_overrides:\n  flutter_webrtc: ">=1.0.0 <2.0.0"\n' >> pubspec.yaml
 grep -n "flutter_webrtc" pubspec.yaml
 
 M=android/app/src/main/AndroidManifest.xml

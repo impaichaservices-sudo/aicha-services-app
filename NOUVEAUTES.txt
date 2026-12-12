@@ -18,3 +18,4 @@
 - « Commander à nouveau » pour les clients
 - Objectifs de ventes des agents avec barre de progression
 - Site et liens sur aichaservices.com
+- aichaservices.com ouvre directement le catalogue ; téléchargement Android direct depuis le site

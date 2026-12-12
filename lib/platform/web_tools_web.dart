@@ -52,3 +52,11 @@ void webSetItem(String key, String value) {
     html.window.localStorage[key] = value;
   } catch (_) {}
 }
+
+String webUserAgent() {
+  try {
+    return html.window.navigator.userAgent.toLowerCase();
+  } catch (_) {
+    return '';
+  }
+}

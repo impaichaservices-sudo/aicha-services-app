@@ -10,7 +10,7 @@ REPO="${GITHUB_REPOSITORY:?}"
 NAME="${REPO#*/}"
 # Domaine de la boutique (vide = adresse GitHub)
 DOMAIN="aichaservices.com"
-if [ -n "$DOMAIN" ]; then BASE="/app/"; else BASE="/$NAME/app/"; fi
+if [ -n "$DOMAIN" ]; then BASE="/"; else BASE="/$NAME/"; fi
 
 echo "-- Fichiers web"
 if [ ! -d web ]; then
@@ -44,9 +44,16 @@ fi
 echo "-- Assemblage du site"
 SITE=/tmp/site
 rm -rf "$SITE" && mkdir -p "$SITE"
+# L'application (catalogue) s'ouvre directement à l'adresse du site ;
+# la page de téléchargement devient /telecharger.html
 cp -r docs/. "$SITE/"
+cp -r build/web/. "$SITE/"
 cp assets/icon.png "$SITE/icon.png"
-cp -r build/web "$SITE/app"
+# Anciens liens /app/ -> accueil
+mkdir -p "$SITE/app"
+printf '<!DOCTYPE html><meta charset="utf-8"><meta http-equiv="refresh" content="0; url=/"><link rel="canonical" href="/"><a href="/">Aïcha Services</a>\n' > "$SITE/app/index.html"
+# Application Android téléchargeable directement depuis le site
+if [ -f aicha-services.apk ]; then cp aicha-services.apk "$SITE/aicha-services.apk"; fi
 touch "$SITE/.nojekyll"
 if [ -n "$DOMAIN" ]; then echo "$DOMAIN" > "$SITE/CNAME"; fi
 

@@ -47,11 +47,13 @@ const directCategories = {
 String categoryLabel(String k) => directCategories[k]?.label ?? 'Prestation';
 
 /// Moyens de paiement (mêmes valeurs que la caisse).
-const payMethods = {
+/// Mêmes codes que la caisse (pour que les rapports comptent juste).
+const directPayMethods = {
   'especes': 'Espèces',
-  'orange_money': 'Orange Money',
-  'moov_money': 'Moov Money',
-  'virement': 'Virement',
+  'orange': 'Orange Money',
+  'moov': 'Moov Money',
+  'wave': 'Wave',
+  'autre': 'Virement / autre',
 };
 
 /// Étapes d'une commande directe (adaptées : sans maquette, on saute la conception).

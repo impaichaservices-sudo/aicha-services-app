@@ -170,7 +170,7 @@ class _DirectOrderPanelState extends State<DirectOrderPanel> {
             ),
             const SizedBox(height: 8),
             Wrap(spacing: 6, children: [
-              for (final e in payMethods.entries)
+              for (final e in directPayMethods.entries)
                 ChoiceChip(
                   label: Text(e.value),
                   selected: method == e.key,
@@ -346,7 +346,7 @@ class _DirectOrderPanelState extends State<DirectOrderPanel> {
             _line('Reste à payer', fcfa(rest)),
             _line('Statut', paid <= 0 ? 'Non payé' : (paid >= total ? 'Payé ✅' : 'Avance versée')),
             for (final p in list)
-              Text('• ${fcfa(p.amount)} — ${payMethods[p.method] ?? p.method} — ${p.userName} ${timeLabel(p.at)}',
+              Text('• ${fcfa(p.amount)} — ${directPayMethods[p.method] ?? p.method} — ${p.userName} ${timeLabel(p.at)}',
                   style: const TextStyle(fontSize: 12.5, color: Colors.black54)),
           ],
               action: rest > 0 && (s.can('payments') || DirectOrders.canCreate(s, o.shopId))

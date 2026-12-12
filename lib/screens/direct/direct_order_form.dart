@@ -354,7 +354,7 @@ class _DirectOrderFormScreenState extends State<DirectOrderFormScreen> {
           ),
           const SizedBox(height: 8),
           Wrap(spacing: 6, children: [
-            for (final e in payMethods.entries)
+            for (final e in directPayMethods.entries)
               ChoiceChip(
                 label: Text(e.value),
                 selected: _f.payMethod == e.key,

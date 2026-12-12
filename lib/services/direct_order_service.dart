@@ -68,7 +68,6 @@ const eventLabels = {
 
 /// Commandes directes : création hors connexion, affectation, étapes, historique.
 class DirectOrders {
-  static final _fs = FirebaseFirestore.instance;
 
   /// Peut créer / gérer les commandes directes.
   static bool canCreate(Session s, String shopId) =>

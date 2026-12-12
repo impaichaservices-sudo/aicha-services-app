@@ -1,5 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+import 'direct_order.dart';
+
 /// Étapes du suivi, dans l'ordre (hors « annulée »).
 const orderSteps = ['nouvelle', 'confirmee', 'en_cours', 'prete', 'livree'];
 
@@ -10,6 +12,17 @@ const orderStatusLabels = {
   'prete': 'Prête',
   'livree': 'Livrée / retirée',
   'annulee': 'Annulée',
+  // Commandes directes
+  'recue': 'Commande reçue',
+  'rdv': 'Rendez-vous planifié',
+  'affectee': 'Agent affecté',
+  'conception': 'En conception',
+  'maquette_envoyee': 'Maquette envoyée',
+  'attente_validation': 'En attente de validation',
+  'modif': 'Modification demandée',
+  'maquette_validee': 'Maquette validée',
+  'production': 'En production',
+  'controle': 'Contrôle qualité',
 };
 
 /// Message envoyé automatiquement au client quand le statut change.
@@ -146,6 +159,22 @@ class ShopOrder {
   final Map<String, DateTime> statusTimes; // heure de chaque étape
   final String dueDate; // date prévue aaaa-mm-jj ('' = non fixée)
   final OrderProof? proof;
+  // ---- Commandes directes ----
+  final String source; // 'app' | boutique | telephone | whatsapp | rdv | autre
+  final String category;
+  final String description;
+  final Map<String, String> specs;
+  final String company;
+  final String customerId;
+  final bool requiresProof;
+  final String dueTime; // HH:mm
+  final DateTime? appointmentAt;
+  final String appointmentNote;
+  final String assignedTo;
+  final String assignedName;
+  final String createdByName;
+  final String notes;
+  final List<Map<String, String>> attachments; // {url, name}
 
   const ShopOrder({
     this.id = '',
@@ -173,7 +202,38 @@ class ShopOrder {
     this.statusTimes = const {},
     this.dueDate = '',
     this.proof,
+    this.source = 'app',
+    this.category = '',
+    this.description = '',
+    this.specs = const {},
+    this.company = '',
+    this.customerId = '',
+    this.requiresProof = false,
+    this.dueTime = '',
+    this.appointmentAt,
+    this.appointmentNote = '',
+    this.assignedTo = '',
+    this.assignedName = '',
+    this.createdByName = '',
+    this.notes = '',
+    this.attachments = const [],
   });
+
+  bool get isDirect => source != 'app';
+
+  /// Étapes du suivi pour cette commande.
+  List<String> get steps => !isDirect
+      ? orderSteps
+      : (requiresProof ? directStepsWithProof : directStepsNoProof);
+
+  /// Date et heure prévues de livraison.
+  DateTime? get dueAt {
+    final d = due;
+    if (d == null) return null;
+    final p = dueTime.split(':');
+    if (p.length != 2) return DateTime(d.year, d.month, d.day, 23, 59);
+    return DateTime(d.year, d.month, d.day, int.tryParse(p[0]) ?? 0, int.tryParse(p[1]) ?? 0);
+  }
 
   DateTime? get due => dueDate.isEmpty ? null : DateTime.tryParse(dueDate);
 
@@ -194,9 +254,12 @@ class ShopOrder {
 
   /// Étape suivante du suivi ('' si terminée).
   String get nextStep {
-    final i = orderSteps.indexOf(status);
-    if (i < 0 || i >= orderSteps.length - 1) return '';
-    return orderSteps[i + 1];
+    final st = steps;
+    // Modification demandée : on revient à la conception.
+    if (status == 'modif') return 'conception';
+    final i = st.indexOf(status);
+    if (i < 0 || i >= st.length - 1) return '';
+    return st[i + 1];
   }
 
   bool get isOnlinePayment => paymentMethod != 'especes';
@@ -280,6 +343,32 @@ class ShopOrder {
       },
       dueDate: (d['dueDate'] ?? '') as String,
       proof: OrderProof.fromMap(d['proof']),
+      source: '${d['source'] ?? 'app'}',
+      category: '${d['category'] ?? ''}',
+      description: '${d['description'] ?? ''}',
+      specs: {
+        if (d['specs'] is Map)
+          for (final e in (d['specs'] as Map).entries) '${e.key}': '${e.value}',
+      },
+      company: '${d['company'] ?? ''}',
+      customerId: '${d['customerId'] ?? ''}',
+      requiresProof: d['requiresProof'] == true,
+      dueTime: '${d['dueTime'] ?? ''}',
+      appointmentAt: d['appointmentAt'] is Timestamp
+          ? (d['appointmentAt'] as Timestamp).toDate()
+          : (d['appointmentAt'] is int
+              ? DateTime.fromMillisecondsSinceEpoch(d['appointmentAt'] as int)
+              : null),
+      appointmentNote: '${d['appointmentNote'] ?? ''}',
+      assignedTo: '${d['assignedTo'] ?? ''}',
+      assignedName: '${d['assignedName'] ?? ''}',
+      createdByName: '${d['createdByName'] ?? ''}',
+      notes: '${d['notes'] ?? ''}',
+      attachments: [
+        if (d['attachments'] is List)
+          for (final a in d['attachments'] as List)
+            if (a is Map) {'url': '${a['url'] ?? ''}', 'name': '${a['name'] ?? ''}'},
+      ],
     );
   }
 }

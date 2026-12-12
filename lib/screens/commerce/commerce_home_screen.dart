@@ -1,3 +1,4 @@
+import '../direct/direct_orders_screen.dart';
 import 'package:flutter/material.dart';
 
 import '../../config.dart';
@@ -290,6 +291,14 @@ class _CommerceHomeScreenState extends State<CommerceHomeScreen> {
               'Objectif de ventes du mois et progression de chacun',
               () => _push(GoalsScreen(shopId: _shopId)),
               color: const Color(0xFF6A1B9A)),
+        _tile(Icons.storefront_rounded, 'Commandes directes',
+            'Boutique, téléphone, WhatsApp : suivi, maquettes, retards, chiffres',
+            () => _push(DirectOrdersScreen(shopId: _shopId)),
+            color: const Color(0xFF1E8B09)),
+        _tile(Icons.calendar_month_rounded, 'Calendrier',
+            'Rendez-vous et livraisons du mois, retards en rouge',
+            () => _push(DirectCalendarScreen(shopId: _shopId)),
+            color: const Color(0xFF3949AB)),
         _tile(Icons.task_alt_rounded, 'Travaux à faire',
             'Commandes triées par urgence, étape suivante en un toucher',
             () => _push(WorkListScreen(shopId: s.isSuper ? null : _shopId, me: s.me)),

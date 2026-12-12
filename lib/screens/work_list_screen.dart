@@ -4,16 +4,17 @@ import '../config.dart';
 import '../models/app_user.dart';
 import '../models/order.dart';
 import '../services/db.dart';
+import '../services/direct_order_service.dart';
 import '../services/session.dart';
 import '../utils.dart';
 import 'admin/admin_orders_screen.dart';
 
 /// Ordre de priorité : à modifier, en retard, pour aujourd'hui, nouvelles, puis le reste.
 int _rank(ShopOrder o) {
-  if (o.proof?.toChange ?? false) return 0;
+  if ((o.proof?.toChange ?? false) || o.status == 'modif') return 0;
   if (o.late) return 1;
   if (o.dueToday) return 2;
-  if (o.status == 'nouvelle') return 3;
+  if (o.status == 'nouvelle' || o.status == 'recue' || o.status == 'rdv') return 3;
   if (o.proof?.approved ?? false) return 4;
   return 5;
 }
@@ -46,6 +47,7 @@ class WorkListScreen extends StatefulWidget {
 class _WorkListScreenState extends State<WorkListScreen> {
   late final Stream<List<ShopOrder>> _orders = Db.allOrders(shopId: widget.shopId);
   final _busy = <String>{};
+  bool _mine = true; // agent : seulement ses commandes + celles sans agent
 
   Future<void> _advance(Session s, ShopOrder o) async {
     final next = o.nextStep;
@@ -70,10 +72,15 @@ class _WorkListScreenState extends State<WorkListScreen> {
     final messenger = ScaffoldMessenger.of(context);
     setState(() => _busy.add(o.id));
     try {
-      await Db.setOrderStatus(o, next,
-          senderId: widget.me.uid, senderName: s.teamName(o.shopId), agentName: widget.me.name);
+      if (o.isDirect) {
+        await DirectOrders.setStatus(s, o, next);
+      } else {
+        await Db.setOrderStatus(o, next,
+            senderId: widget.me.uid, senderName: s.teamName(o.shopId), agentName: widget.me.name);
+      }
       messenger.showSnackBar(SnackBar(
-          content: Text('${o.displayNumber} : ${orderStatusLabels[next]} — client prévenu.')));
+          content: Text('${o.displayNumber} : ${orderStatusLabels[next]}'
+              '${o.buyerId.isEmpty ? '' : ' — client prévenu dans l\'application.'}')));
     } catch (e) {
       messenger.showSnackBar(SnackBar(content: Text(friendlyError(e))));
     } finally {
@@ -98,7 +105,8 @@ class _WorkListScreenState extends State<WorkListScreen> {
   @override
   Widget build(BuildContext context) {
     final s = sessionOf(context);
-    final canMove = s.can('status');
+    final canMove = s.can('status') || s.can('directOrders');
+    final isAgent = !s.isSuper && !(s.staff?.isManager ?? false);
     return Scaffold(
       appBar: AppBar(title: const Text('Mes travaux')),
       body: StreamBuilder<List<ShopOrder>>(
@@ -106,10 +114,21 @@ class _WorkListScreenState extends State<WorkListScreen> {
         builder: (context, snap) {
           if (snap.hasError) return Center(child: Text(friendlyError(snap.error)));
           if (!snap.hasData) return const Center(child: CircularProgressIndicator());
-          final list = sortWork(snap.data!);
+          final list = sortWork(snap.data!.where((o) =>
+                  !isAgent || !_mine || o.assignedTo.isEmpty || o.assignedTo == widget.me.uid)
+              .toList());
+          final toggle = isAgent
+              ? SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Seulement mes travaux et ceux sans agent'),
+                  value: _mine,
+                  onChanged: (v) => setState(() => _mine = v),
+                )
+              : const SizedBox.shrink();
           if (list.isEmpty) {
-            return const Center(
-              child: Padding(
+            return ListView(padding: const EdgeInsets.all(12), children: [
+              toggle,
+              const Padding(
                 padding: EdgeInsets.all(30),
                 child: Column(mainAxisSize: MainAxisSize.min, children: [
                   Icon(Icons.task_alt_rounded, size: 64, color: AppConfig.green),
@@ -118,11 +137,12 @@ class _WorkListScreenState extends State<WorkListScreen> {
                   Text('Aucune commande en attente.'),
                 ]),
               ),
-            );
+            ]);
           }
           final late = list.where((o) => o.late).length;
           final today = list.where((o) => o.dueToday).length;
           return ListView(padding: const EdgeInsets.all(12), children: [
+            toggle,
             Row(children: [
               Expanded(child: _Count('${list.length}', 'à faire', AppConfig.green)),
               const SizedBox(width: 8),
@@ -176,6 +196,12 @@ class _WorkListScreenState extends State<WorkListScreen> {
                         if (o.proof?.approved ?? false)
                           _chip('Maquette validée', AppConfig.green, Icons.check_circle_rounded),
                         if (o.isDelivery) _chip('Livraison', Colors.indigo, Icons.local_shipping_rounded),
+                        if (o.status == 'modif')
+                          _chip('Modification demandée', const Color(0xFFC62828), Icons.edit_rounded),
+                        if (o.assignedName.isNotEmpty)
+                          _chip(o.assignedName, Colors.teal, Icons.person_rounded),
+                        if (o.isDirect && o.due != null && o.dueTime.isNotEmpty)
+                          _chip('à ${o.dueTime}', Colors.blueGrey, Icons.schedule_rounded),
                       ]),
                       if (canMove && o.nextStep.isNotEmpty) ...[
                         const SizedBox(height: 10),

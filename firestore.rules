@@ -159,7 +159,33 @@ service cloud.firestore {
         && request.resource.data.number is string
         && !('quotedTotal' in request.resource.data);
 
+      // Commande directe enregistrée par l'équipe (boutique, téléphone, WhatsApp…)
+      allow create: if signedIn()
+        && request.resource.data.source in ['boutique', 'telephone', 'whatsapp', 'rdv', 'autre']
+        && request.resource.data.createdBy == me()
+        && request.resource.data.shopId is string
+        && (isSuper() || canIn(request.resource.data.shopId, 'directOrders')
+            || canIn(request.resource.data.shopId, 'status'))
+        && request.resource.data.status in ['recue', 'rdv']
+        && request.resource.data.total is int
+        && request.resource.data.total >= 0
+        && request.resource.data.number is string
+        && !('approvedVersion' in request.resource.data);
+
       allow update: if signedIn() && (
+        // Commande directe : l'équipe la fait avancer (jamais le champ de validation client,
+        // réservé au serveur à partir du lot 2)
+        ((isSuper() || canIn(resource.data.get('shopId', 'main'), 'directOrders')
+                    || canIn(resource.data.get('shopId', 'main'), 'status'))
+          && resource.data.get('source', 'app') != 'app'
+          && onlyChanges(['status', 'updatedAt', 'handledBy', 'handledByName', 'statusTimes',
+                          'dueDate', 'dueTime', 'appointmentAt', 'appointmentNote',
+                          'assignedTo', 'assignedName', 'attachments', 'adminNote'])
+          && request.resource.data.status in
+               ['recue', 'rdv', 'confirmee', 'affectee', 'conception', 'maquette_envoyee',
+                'attente_validation', 'modif', 'maquette_validee', 'production', 'controle',
+                'prete', 'livree', 'annulee'])
+        ||
         // Super Admin ou équipe autorisée : statut, prix final, message
         ((isSuper() || canIn(resource.data.get('shopId', 'main'), 'status')
                     || canIn(resource.data.get('shopId', 'main'), 'quotes'))
@@ -185,6 +211,16 @@ service cloud.firestore {
           && request.resource.data.proof.comment.size() <= 500)
       );
       allow delete: if isSuper(); // réinitialisation
+
+      // Historique d'une commande : on ajoute, on ne modifie ni n'efface jamais.
+      match /events/{eid} {
+        allow read: if signedIn() && manages(get(orderDoc(id)).data.get('shopId', 'main'));
+        allow create: if signedIn()
+          && request.resource.data.by == me()
+          && manages(getAfter(orderDoc(id)).data.get('shopId', 'main'));
+        allow update: if false;
+        allow delete: if isSuper();
+      }
     }
 
     // ---------- Discussions ----------
@@ -330,6 +366,8 @@ service cloud.firestore {
         || (d.conversationId.matches('team:.*')
             && teamMember(get(teamChat(d.conversationId.split(':')[1])).data))
         || isManagerOf(d.get('shopId', 'main'))
+        // fichiers des commandes (o_...) : toute l'équipe de la boutique
+        || (d.conversationId.matches('o_.*') && isStaffOf(d.get('shopId', 'main')))
         || get(conv(d.conversationId)).data.clientId == me()
         || staffSees(get(conv(d.conversationId)).data);
     }
@@ -555,7 +593,8 @@ service cloud.firestore {
     // Clients commerciaux : identifiant = boutique + téléphone (pas de doublon).
     function canCustomers(shopId) {
       return isSuper() || canIn(shopId, 'sales') || canIn(shopId, 'docs')
-        || canIn(shopId, 'payments');
+        || canIn(shopId, 'payments') || canIn(shopId, 'directOrders')
+        || canIn(shopId, 'status');
     }
     match /customers/{id} {
       allow read: if signedIn() && inShop(resource.data.shopId);
@@ -571,12 +610,18 @@ service cloud.firestore {
       allow read: if signedIn() && (resource.data.userId == me()
         || seesShopSales(resource.data.shopId)
         || canIn(resource.data.shopId, 'payments')
-        || canIn(resource.data.shopId, 'docs'));
+        || canIn(resource.data.shopId, 'docs')
+        // paiements d'une commande directe (avance, solde)
+        || (resource.data.get('targetType', '') == 'order'
+            && (canIn(resource.data.shopId, 'directOrders') || canIn(resource.data.shopId, 'status'))));
       allow create: if signedIn()
         && request.resource.data.userId == me()
         && request.resource.data.amount is int
         && request.resource.data.amount > 0
-        && (isSuper() || canIn(request.resource.data.shopId, 'payments'))
+        && (isSuper() || canIn(request.resource.data.shopId, 'payments')
+            || (request.resource.data.targetType == 'order'
+                && (canIn(request.resource.data.shopId, 'directOrders')
+                    || canIn(request.resource.data.shopId, 'status'))))
         && (request.resource.data.sessionId == ''
             || (get(sess(request.resource.data.sessionId)).data.status == 'ouverte'
                 && get(sess(request.resource.data.sessionId)).data.agentId == me()));

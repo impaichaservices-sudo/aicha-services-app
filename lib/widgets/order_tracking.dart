@@ -2,12 +2,22 @@ import 'package:flutter/material.dart';
 
 import '../config.dart';
 import '../models/app_user.dart';
+import '../models/direct_order.dart';
 import '../models/order.dart';
 import '../services/db.dart';
 import '../services/file_service.dart';
 import '../utils.dart';
 
 const _stepIcons = {
+  'recue': Icons.receipt_long_rounded,
+  'rdv': Icons.event_available_rounded,
+  'affectee': Icons.person_pin_rounded,
+  'conception': Icons.brush_rounded,
+  'maquette_envoyee': Icons.send_rounded,
+  'attente_validation': Icons.hourglass_top_rounded,
+  'maquette_validee': Icons.verified_rounded,
+  'production': Icons.print_rounded,
+  'controle': Icons.fact_check_rounded,
   'nouvelle': Icons.receipt_long_rounded,
   'confirmee': Icons.thumb_up_alt_rounded,
   'en_cours': Icons.print_rounded,
@@ -42,7 +52,10 @@ class OrderTimeline extends StatelessWidget {
         ),
       );
     }
-    final current = orderSteps.indexOf(o.status);
+    final steps = o.steps;
+    final current = o.status == 'modif'
+        ? steps.indexOf('maquette_envoyee')
+        : steps.indexOf(o.status);
     return Card(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(14, 14, 14, 6),
@@ -65,17 +78,23 @@ class OrderTimeline extends StatelessWidget {
               ),
           ]),
           const SizedBox(height: 8),
-          for (var i = 0; i < orderSteps.length; i++)
+          if (o.status == 'modif')
+            const Padding(
+              padding: EdgeInsets.only(bottom: 8),
+              child: Text('✏️ Modification de la maquette demandée : une nouvelle version arrive.',
+                  style: TextStyle(color: Color(0xFFC62828), fontWeight: FontWeight.w700)),
+            ),
+          for (var i = 0; i < steps.length; i++)
             _Step(
-              icon: _stepIcons[orderSteps[i]]!,
-              title: orderStatusLabels[orderSteps[i]]!,
-              help: _stepHelp[orderSteps[i]]!,
-              time: orderSteps[i] == 'nouvelle'
+              icon: _stepIcons[steps[i]] ?? Icons.radio_button_checked_rounded,
+              title: orderStatusLabels[steps[i]] ?? steps[i],
+              help: _stepHelp[steps[i]] ?? directStatusMessages[steps[i]] ?? '',
+              time: (steps[i] == 'nouvelle' || steps[i] == 'recue')
                   ? o.createdAt
-                  : o.statusTimes[orderSteps[i]],
+                  : o.statusTimes[steps[i]],
               done: i <= current,
               current: i == current,
-              last: i == orderSteps.length - 1,
+              last: i == steps.length - 1,
             ),
         ]),
       ),

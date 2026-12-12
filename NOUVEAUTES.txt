@@ -1,3 +1,6 @@
+- Commandes directes (boutique, téléphone, WhatsApp, rendez-vous) : formulaire complet
+- Affectation à un agent, historique non effaçable, suivi en étapes, calendrier
+- Rubrique COMMANDES DIRECTES : chiffres du jour, filtres, recherche, retards
 - AGPRINT'CALC : calcul automatique du prix d'impression (dimensions + quantité)
 - Tarifs par boutique (m², conception, transport, types de travaux) avec historique
 - Calcul → devis, facture, PDF, impression, partage WhatsApp

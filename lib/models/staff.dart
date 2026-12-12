@@ -4,6 +4,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 /// de sa boutique).
 const staffPermLabels = {
   'status': 'Modifier les statuts des commandes',
+  'directOrders': 'Enregistrer les commandes directes (boutique, téléphone, WhatsApp)',
   'quotes': 'Gérer les devis (fixer les prix)',
   'catalog': 'Gérer le catalogue',
   'promos': 'Publier des nouveautés',

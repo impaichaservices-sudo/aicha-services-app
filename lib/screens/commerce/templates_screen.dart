@@ -242,6 +242,7 @@ class ActivityScreen extends StatefulWidget {
 }
 
 const _actionLabels = {
+  'commande_directe': 'Commande directe enregistrée',
   'vente': 'Vente',
   'annulation_vente': 'Annulation de vente',
   'mouvement_stock': 'Mouvement de stock',

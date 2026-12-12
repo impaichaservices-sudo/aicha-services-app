@@ -15,6 +15,7 @@ import '../../widgets/price_check.dart';
 import '../../services/notify_service.dart';
 import '../chat_screen.dart';
 import '../../widgets/order_tracking.dart';
+import '../direct/direct_order_panel.dart';
 
 const _adminFilters = {
   'a_traiter': 'À traiter',
@@ -324,11 +325,13 @@ class AdminOrderDetailScreen extends StatelessWidget {
                             StatusProgress(status: o.status),
                             const SizedBox(height: 12),
                             Wrap(spacing: 8, runSpacing: 8, children: [
+                              if (o.buyerId.isNotEmpty)
                               FilledButton.icon(
                                 onPressed: () => _chat(context, o),
                                 icon: const Icon(Icons.chat_bubble_rounded),
                                 label: const Text('Discussion'),
                               ),
+                              if (o.buyerId.isNotEmpty)
                               FilledButton.tonalIcon(
                                 onPressed: () => CallService.openCall(
                                   context,
@@ -360,7 +363,11 @@ class AdminOrderDetailScreen extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: 12),
-                    if (!o.isClosed && session.can('status'))
+                    if (o.isDirect) ...[
+                      DirectOrderPanel(order: o, me: me),
+                      const SizedBox(height: 12),
+                    ],
+                    if (!o.isDirect && !o.isClosed && session.can('status'))
                       Card(
                         child: Padding(
                           padding: const EdgeInsets.all(16),
@@ -394,11 +401,13 @@ class AdminOrderDetailScreen extends StatelessWidget {
                           ),
                         ),
                       ),
-                    const SizedBox(height: 12),
-                    StaffTrackingCard(
-                        order: o, me: me, senderName: session.teamName(o.shopId)),
-                    const SizedBox(height: 12),                    const SizedBox(height: 12),
-                    PriceCheck(order: o),
+                    if (!o.isDirect) ...[
+                      const SizedBox(height: 12),
+                      StaffTrackingCard(
+                          order: o, me: me, senderName: session.teamName(o.shopId)),
+                      const SizedBox(height: 12),
+                      PriceCheck(order: o),
+                    ],
                     Card(
                       child: Padding(
                         padding: const EdgeInsets.all(16),

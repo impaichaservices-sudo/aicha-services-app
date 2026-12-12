@@ -53,15 +53,21 @@ class ShopApp extends StatelessWidget {
       title: AppConfig.shortName,
       debugShowCheckedModeBanner: false,
       theme: _theme(),
+      // Site web : s'adapte à toutes les tailles d'écran (téléphone, tablette,
+      // ordinateur). Sur très grand écran, le contenu reste centré et lisible.
       builder: AppConfig.isWeb
-          ? (context, child) => ColoredBox(
-                color: const Color(0xFFE3EAE3),
-                child: Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 720),
-                    child: Material(elevation: 2, child: child),
-                  ),
-                ),
+          ? (context, child) => LayoutBuilder(
+                builder: (context, c) => c.maxWidth <= 1280
+                    ? child!
+                    : ColoredBox(
+                        color: const Color(0xFFE3EAE3),
+                        child: Center(
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 1280),
+                            child: Material(elevation: 2, child: child),
+                          ),
+                        ),
+                      ),
               )
           : null,
       home: StreamBuilder<User?>(

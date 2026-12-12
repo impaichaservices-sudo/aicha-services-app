@@ -243,8 +243,9 @@ class _AgentHomeScreenState extends State<AgentHomeScreen> {
                       () => _push(ClosuresScreen(shopId: _shopId, all: false))),
                 _bigTile(Icons.groups_rounded, 'Mon équipe', AppConfig.green, () => widget.onGoTo(3)),
               ];
+              final w = MediaQuery.of(context).size.width;
               return GridView.count(
-                crossAxisCount: 2,
+                crossAxisCount: (w / 230).floor().clamp(2, 6),
                 shrinkWrap: true,
                 physics: const NeverScrollableScrollPhysics(),
                 mainAxisSpacing: 12,

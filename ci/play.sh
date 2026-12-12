@@ -44,6 +44,17 @@ echo "-- Clé d'envoi Play Store"
 PASS="${PLAY_UPLOAD_KEYSTORE%%:*}"
 printf '%s' "${PLAY_UPLOAD_KEYSTORE#*:}" | tr -d ' \r\n' | base64 -d > android/app/upload.keystore
 keytool -list -keystore android/app/upload.keystore -storepass "$PASS" | grep -i sha
+# Tous les modules compilés avec Android 16 (API 36), exigé par les bibliothèques récentes
+if [ -f android/build.gradle.kts ]; then
+  { cat <<'KTS'
+subprojects {
+    afterEvaluate {
+        extensions.findByName("android")?.withGroovyBuilder { "compileSdkVersion"(36) }
+    }
+}
+KTS
+  cat android/build.gradle.kts; } > /tmp/root.kts && mv /tmp/root.kts android/build.gradle.kts
+fi
 if [ -f android/app/build.gradle.kts ]; then
   cat >> android/app/build.gradle.kts <<GRADLE
 

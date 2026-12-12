@@ -237,7 +237,7 @@ class _AdminScreenState extends State<AdminScreen> {
   }
 
   Widget _grid(List<Widget> children) => GridView.count(
-        crossAxisCount: 2,
+        crossAxisCount: (MediaQuery.of(context).size.width / 260).floor().clamp(2, 5),
         shrinkWrap: true,
         physics: const NeverScrollableScrollPhysics(),
         mainAxisSpacing: 12,

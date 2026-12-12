@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Aïcha Services Market — Application</title>
+<meta name="description" content="Commandez chez Aïcha Services Market : impression, personnalisation, formation. Sur ordinateur ou sur téléphone Android.">
+<meta property="og:title" content="Aïcha Services Market">
+<meta property="og:description" content="Commandez en ligne ou installez l'application Android.">
+<meta property="og:image" content="/icon.png">
+<link rel="icon" href="/icon.png">
+<link rel="stylesheet" href="style.css">
+<style>
+  .hero{display:flex;gap:18px;align-items:center}
+  .hero img{width:76px;height:76px;border-radius:18px;background:#fff}
+  .cards{display:grid;gap:14px;margin-top:22px}
+  @media(min-width:640px){.cards{grid-template-columns:1fr 1fr}}
+  .card{border:1px solid light-dark(#d7e2d7,#2a3d2e);border-radius:16px;padding:18px}
+  .card h2{margin:0 0 4px;color:var(--ink);font-size:19px}
+  .btn{display:block;text-align:center;margin-top:14px;padding:14px 16px;border-radius:12px;
+       background:var(--green);color:#fff;font-weight:700;text-decoration:none;font-size:17px}
+  .btn.alt{background:transparent;color:var(--green);border:2px solid var(--green)}
+  .soon{opacity:.55;pointer-events:none}
+  ol{padding-left:20px}
+  footer{margin-top:34px;font-size:14px;color:var(--muted)}
+  footer a{color:var(--muted)}
+</style>
+</head>
+<body>
+<header>
+  <div class="hero">
+    <img src="/icon.png" alt="">
+    <div>
+      <h1>AÏCHA SERVICES MARKET</h1>
+      <p>Impression • Personnalisation • Formation — Bamako, Mali</p>
+    </div>
+  </div>
+</header>
+<main>
+  <div class="cards">
+    <section class="card">
+      <h2>💻 Sur ordinateur</h2>
+      <p class="muted">Clients : catalogue, commandes et discussion avec la boutique.<br>Équipe : caisse, stock, devis, factures et rapports — avec le même compte que sur le téléphone.</p>
+      <a class="btn" href="/">Ouvrir l'application</a>
+      <p class="muted" style="margin-top:12px">Pour l'installer sur le PC comme un logiciel : ouvrez l'application dans <b>Chrome</b> ou <b>Edge</b>, puis cliquez sur l'icône <b>Installer</b> à droite de la barre d'adresse.</p>
+    </section>
+    <section class="card">
+      <h2>📱 Sur téléphone Android</h2>
+      <p class="muted">L'application complète : commandes, discussion, appels par internet et notifications.</p>
+      <a class="btn" href="/aicha-services.apk" download="aicha-services.apk">Télécharger l'application</a>
+      <a class="btn alt soon" href="#">Google Play — bientôt</a>
+    </section>
+  </div>
+
+  <section class="card" style="margin-top:14px">
+    <h2>🍎 Sur iPhone</h2>
+    <p class="muted">Utilisez la version en ligne : elle s'installe comme une application, sans App Store.</p>
+    <ol>
+      <li>Ouvrez cette page dans <b>Safari</b>.</li>
+      <li>Touchez <b>Ouvrir l'application</b>.</li>
+      <li>Touchez le bouton <b>Partager</b> (carré avec une flèche vers le haut).</li>
+      <li>Choisissez <b>Sur l'écran d'accueil</b>, puis <b>Ajouter</b>.</li>
+    </ol>
+    <a class="btn" href="/">Ouvrir l'application</a>
+  </section>
+
+  <h2>Installer l'application Android</h2>
+  <ol>
+    <li>Touchez <b>Télécharger l'application</b>.</li>
+    <li>Ouvrez le fichier téléchargé <b>aicha-services.apk</b>.</li>
+    <li>Si le téléphone le demande, autorisez l'installation pour ce navigateur, puis touchez <b>Installer</b>.</li>
+  </ol>
+
+  <footer>
+    Djidian-Kéniéba, non loin du marché, en face du cabinet médical Balanza • Tél. / WhatsApp : +223 85 47 14 12<br>
+    <a href="confidentialite.html">Politique de confidentialité</a> • <a href="suppression-compte.html">Supprimer son compte</a>
+  </footer>
+</main>
+</body>
+</html>

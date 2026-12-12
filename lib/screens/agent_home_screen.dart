@@ -19,6 +19,8 @@ import '../services/print_service.dart';
 import 'commerce/products_screen.dart';
 import 'commerce/sales_screen.dart';
 import '../widgets/share_app.dart';
+import 'work_list_screen.dart';
+import 'commerce/finance_screens.dart';
 
 /// Accueil très simple des agents : de gros boutons, seulement ce qui est autorisé.
 class AgentHomeScreen extends StatefulWidget {
@@ -197,6 +199,7 @@ class _AgentHomeScreenState extends State<AgentHomeScreen> {
               ]);
             },
           ),
+        MyGoalCard(shopId: _shopId),
         StreamBuilder<List<ShopOrder>>(
           stream: _orders,
           builder: (context, os) => StreamBuilder<List<Conversation>>(
@@ -206,7 +209,12 @@ class _AgentHomeScreenState extends State<AgentHomeScreen> {
                   (os.data ?? const <ShopOrder>[]).where((o) => o.status == 'nouvelle').length;
               final unread = (cs.data ?? const <Conversation>[])
                   .fold<int>(0, (a, c) => a + c.unreadForShop);
+              final work = sortWork(os.data ?? const <ShopOrder>[]);
+              final urgent = work.where((o) => o.late || o.dueToday || (o.proof?.toChange ?? false)).length;
               final tiles = <Widget>[
+                _bigTile(Icons.task_alt_rounded, 'Mes travaux', const Color(0xFFE65100),
+                    () => _push(WorkListScreen(shopId: _shopId, me: s.me)),
+                    badge: urgent > 0 ? urgent : work.length),
                 _bigTile(Icons.receipt_long_rounded, 'Commandes', const Color(0xFF1565C0),
                     () => widget.onGoTo(2), badge: newOrders),
                 _bigTile(Icons.forum_rounded, 'Messages clients', const Color(0xFF6A1B9A),

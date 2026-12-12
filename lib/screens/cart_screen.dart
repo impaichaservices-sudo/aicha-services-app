@@ -10,12 +10,17 @@ import '../utils.dart';
 import '../widgets/common.dart';
 import '../widgets/product_image.dart';
 import 'checkout_screen.dart';
+import '../widgets/login_gate.dart';
 
 class CartScreen extends StatelessWidget {
   final AppUser? user;
   const CartScreen({super.key, required this.user});
 
   Future<void> _checkout(BuildContext context) async {
+    if (!await requireLogin(context,
+        'Pour passer commande, créez un compte gratuit ou connectez-vous. Votre panier est gardé.')) {
+      return;
+    }
     var u = user;
     final uid = AuthService.current?.uid;
     if (u == null && uid != null) u = await Db.userStream(uid).first;

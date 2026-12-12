@@ -164,7 +164,7 @@ service cloud.firestore {
         ((isSuper() || canIn(resource.data.get('shopId', 'main'), 'status')
                     || canIn(resource.data.get('shopId', 'main'), 'quotes'))
           && onlyChanges(['status', 'quotedTotal', 'adminNote', 'updatedAt',
-                          'handledBy', 'handledByName'])
+                          'handledBy', 'handledByName', 'statusTimes', 'dueDate', 'proof'])
           && request.resource.data.status in
                ['nouvelle', 'confirmee', 'en_cours', 'prete', 'livree', 'annulee'])
         ||
@@ -173,6 +173,16 @@ service cloud.firestore {
           && resource.data.status == 'nouvelle'
           && onlyChanges(['status', 'updatedAt'])
           && request.resource.data.status == 'annulee')
+        ||
+        // Le client valide la maquette ou demande une modification
+        (resource.data.buyerId == me()
+          && 'proof' in resource.data
+          && onlyChanges(['proof', 'updatedAt'])
+          && request.resource.data.proof.diff(resource.data.proof).affectedKeys()
+               .hasOnly(['status', 'comment', 'answeredAt'])
+          && request.resource.data.proof.status in ['validee', 'modifier']
+          && request.resource.data.proof.comment is string
+          && request.resource.data.proof.comment.size() <= 500)
       );
       allow delete: if isSuper(); // réinitialisation
     }
@@ -708,6 +718,33 @@ service cloud.firestore {
         && request.resource.data.comment is string
         && request.resource.data.comment.size() <= 500;
       allow update: if false;
+      allow delete: if isSuper();
+    }
+
+    // ================= Dépenses et objectifs =================
+    function canExpenses(shopId) {
+      return isSuper() || isManagerOf(shopId) || canIn(shopId, 'expenses');
+    }
+    match /expenses/{id} {
+      allow read: if signedIn() && (canExpenses(resource.data.shopId)
+                                    || canIn(resource.data.shopId, 'reports'));
+      allow create: if signedIn() && canExpenses(request.resource.data.shopId)
+        && request.resource.data.byUid == me()
+        && request.resource.data.amount is int
+        && request.resource.data.amount > 0
+        && request.resource.data.category is string
+        && request.resource.data.note is string
+        && request.resource.data.note.size() <= 300;
+      allow update: if false;
+      allow delete: if signedIn() && (isSuper() || isManagerOf(resource.data.shopId)
+                                      || resource.data.byUid == me());
+    }
+    match /goals/{id} {
+      allow read: if signedIn() && inShop(id.split('_')[0]);
+      allow create, update: if signedIn()
+        && (isSuper() || isManagerOf(request.resource.data.shopId))
+        && id == request.resource.data.shopId + '_' + request.resource.data.month
+        && request.resource.data.goals is map;
       allow delete: if isSuper();
     }
   }

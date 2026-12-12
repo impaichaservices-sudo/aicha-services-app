@@ -16,6 +16,7 @@ import 'cart_screen.dart';
 import 'custom_request_screen.dart';
 import 'inbox_screen.dart';
 import 'shop_picker_screen.dart';
+import '../widgets/login_gate.dart';
 
 /// Accueil : en-tête, recherche, catégories, Nos offres, Services populaires,
 /// tous les services.
@@ -166,11 +167,14 @@ class _CatalogScreenState extends State<CatalogScreen> {
                 ],
               ),
             ),
-            InboxBell(
-              uid: session.uid,
-              seenAt: session.user?.inboxSeenAt,
-              color: Colors.white,
-            ),
+            if (session.isGuest)
+              const LoginChip()
+            else
+              InboxBell(
+                uid: session.uid,
+                seenAt: session.user?.inboxSeenAt,
+                color: Colors.white,
+              ),
             IconButton(
               onPressed: _openCart,
               icon: Badge(
@@ -350,8 +354,15 @@ class _CatalogScreenState extends State<CatalogScreen> {
                 style: TextStyle(fontWeight: FontWeight.w800)),
             subtitle: const Text('Demander un service personnalisé'),
             trailing: const Icon(Icons.chevron_right),
-            onTap: () => Navigator.of(context).push(MaterialPageRoute(
-                builder: (_) => const CustomRequestScreen())),
+            onTap: () async {
+              if (!await requireLogin(context,
+                  'Créez un compte ou connectez-vous pour demander un service personnalisé.')) {
+                return;
+              }
+              if (!context.mounted) return;
+              Navigator.of(context).push(MaterialPageRoute(
+                  builder: (_) => const CustomRequestScreen()));
+            },
           ),
         ),
       );

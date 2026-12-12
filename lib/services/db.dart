@@ -307,6 +307,7 @@ class Db {
       {String senderId = '', String senderName = '', String agentName = ''}) async {
     await syncWrite(orders.doc(o.id).update({
       'status': status,
+      'statusTimes.$status': FieldValue.serverTimestamp(),
       'updatedAt': FieldValue.serverTimestamp(),
       if (senderId.isNotEmpty) 'handledBy': senderId,
       if (agentName.isNotEmpty) 'handledByName': agentName,
@@ -335,6 +336,85 @@ class Db {
         data: {'type': 'order', 'orderId': o.id},
       );
     }
+  }
+
+  /// Message de la boutique au client dans la discussion de la commande + notification.
+  static Future<void> _tellClient(ShopOrder o, String text,
+      {required String senderId, required String senderName}) async {
+    try {
+      await sendMessage(
+        conversationId: orderConversationId(o.id),
+        createIfMissing: orderConversationData(o),
+        senderId: senderId,
+        senderRole: 'shop',
+        senderName: senderName,
+        text: 'Commande ${o.displayNumber} : $text',
+        type: 'system',
+        notify: false,
+      );
+    } catch (_) {}
+    NotifyService.toUser(
+      uid: o.buyerId,
+      kind: 'orders',
+      title: 'AÏCHA SERVICES',
+      body: 'Commande #${o.displayNumber} : $text',
+      data: {'type': 'order', 'orderId': o.id},
+    );
+  }
+
+  /// Date prévue (aaaa-mm-jj) annoncée au client.
+  static Future<void> setDueDate(ShopOrder o, DateTime d,
+      {required String senderId, required String senderName}) async {
+    final key = '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+    await syncWrite(orders.doc(o.id).update({
+      'dueDate': key,
+      'updatedAt': FieldValue.serverTimestamp(),
+    }));
+    await _tellClient(o,
+        'date prévue le ${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year}.',
+        senderId: senderId, senderName: senderName);
+  }
+
+  /// La boutique envoie la maquette (BAT) à valider.
+  static Future<void> sendProof(ShopOrder o, String url, String name,
+      {required String senderId, required String senderName}) async {
+    await syncWrite(orders.doc(o.id).update({
+      'proof': {
+        'url': url,
+        'name': name,
+        'status': 'attente',
+        'comment': '',
+        'version': (o.proof?.version ?? 0) + 1,
+        'sentBy': senderName,
+        'at': FieldValue.serverTimestamp(),
+      },
+      'updatedAt': FieldValue.serverTimestamp(),
+    }));
+    await _tellClient(o,
+        'votre maquette est prête. Ouvrez la commande pour la regarder et la valider.',
+        senderId: senderId, senderName: senderName);
+  }
+
+  /// Réponse du client à la maquette : validée ou à modifier.
+  static Future<void> answerProof(ShopOrder o, bool ok, String comment, AppUser me) async {
+    await syncWrite(orders.doc(o.id).update({
+      'proof.status': ok ? 'validee' : 'modifier',
+      'proof.comment': comment,
+      'proof.answeredAt': FieldValue.serverTimestamp(),
+      'updatedAt': FieldValue.serverTimestamp(),
+    }));
+    try {
+      await sendMessage(
+        conversationId: orderConversationId(o.id),
+        createIfMissing: orderConversationData(o),
+        senderId: me.uid,
+        senderRole: 'client',
+        senderName: me.name,
+        text: ok
+            ? '✅ Je valide la maquette (commande ${o.displayNumber}).'
+            : '✏️ Maquette à modifier (commande ${o.displayNumber}) : $comment',
+      );
+    } catch (_) {}
   }
 
   static Future<void> cancelOrder(String orderId) => syncWrite(orders.doc(orderId).update({

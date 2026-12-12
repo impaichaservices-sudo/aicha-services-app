@@ -11,6 +11,11 @@ import '../utils.dart';
 import '../widgets/common.dart';
 import 'chat_screen.dart';
 import 'reviews_screen.dart';
+import '../widgets/order_tracking.dart';
+import 'package:provider/provider.dart';
+import '../models/catalog_item.dart';
+import '../state/cart.dart';
+import 'cart_screen.dart';
 
 /// Détail d'une commande côté client : progression, récapitulatif, discussion.
 class OrderDetailScreen extends StatelessWidget {
@@ -72,6 +77,37 @@ class OrderDetailScreen extends StatelessWidget {
     if (ok == true) await Db.cancelOrder(o.id);
   }
 
+  /// Remet les articles de cette commande dans le panier.
+  Future<void> _reorder(BuildContext context, ShopOrder o) async {
+    final cart = context.read<Cart>();
+    final messenger = ScaffoldMessenger.of(context);
+    final nav = Navigator.of(context);
+    var added = 0;
+    var missing = 0;
+    for (final i in o.items) {
+      CatalogItem? item;
+      try {
+        item = i.itemId.isEmpty ? null : await Db.catalogItem(i.itemId);
+      } catch (_) {}
+      if (item == null || !item.canOrder) {
+        missing++;
+        continue;
+      }
+      cart.add(item, qty: i.qty, note: i.note);
+      added++;
+    }
+    if (added == 0) {
+      messenger.showSnackBar(const SnackBar(
+          content: Text('Ces articles ne sont plus disponibles. Regardez le catalogue.')));
+      return;
+    }
+    messenger.showSnackBar(SnackBar(
+        content: Text(missing == 0
+            ? 'Articles ajoutés au panier. Joignez vos fichiers si besoin.'
+            : '$added article(s) ajouté(s), $missing plus disponible(s).')));
+    nav.push(MaterialPageRoute(builder: (_) => const CartScreen(user: null)));
+  }
+
   @override
   Widget build(BuildContext context) {
     return StreamBuilder<ShopOrder?>(
@@ -107,6 +143,12 @@ class OrderDetailScreen extends StatelessWidget {
                           ),
                         ]),
                       ),
+                    if (o.proof != null) ...[
+                      ClientProofCard(order: o, me: sessionOf(context).me),
+                      const SizedBox(height: 12),
+                    ],
+                    OrderTimeline(order: o),
+                    const SizedBox(height: 12),
                     Card(
                       child: Padding(
                         padding: const EdgeInsets.all(16),
@@ -121,8 +163,6 @@ class OrderDetailScreen extends StatelessWidget {
                               Pill(orderStatusLabels[o.status] ?? o.status,
                                   color: statusColor(o.status)),
                             ]),
-                            const SizedBox(height: 14),
-                            StatusProgress(status: o.status),
                             const SizedBox(height: 10),
                             Text('Passée le ${shortDate(o.createdAt)}',
                                 style: const TextStyle(
@@ -205,6 +245,15 @@ class OrderDetailScreen extends StatelessWidget {
                         ),
                       ),
                     ),
+                    if (o.isClosed && o.items.isNotEmpty) ...[
+                      const SizedBox(height: 12),
+                      FilledButton.tonalIcon(
+                        style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+                        onPressed: () => _reorder(context, o),
+                        icon: const Icon(Icons.replay_rounded),
+                        label: const Text('Commander à nouveau'),
+                      ),
+                    ],
                     if (o.status == 'livree') ...[
                       const SizedBox(height: 12),
                       RatingCard(order: o),

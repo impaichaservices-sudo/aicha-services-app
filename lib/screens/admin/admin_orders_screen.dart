@@ -14,6 +14,7 @@ import '../../widgets/order_card.dart';
 import '../../widgets/price_check.dart';
 import '../../services/notify_service.dart';
 import '../chat_screen.dart';
+import '../../widgets/order_tracking.dart';
 
 const _adminFilters = {
   'a_traiter': 'À traiter',
@@ -394,6 +395,9 @@ class AdminOrderDetailScreen extends StatelessWidget {
                         ),
                       ),
                     const SizedBox(height: 12),
+                    StaffTrackingCard(
+                        order: o, me: me, senderName: session.teamName(o.shopId)),
+                    const SizedBox(height: 12),                    const SizedBox(height: 12),
                     PriceCheck(order: o),
                     Card(
                       child: Padding(

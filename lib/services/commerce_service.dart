@@ -706,20 +706,22 @@ class Commerce {
 
   /// Lit une collection pour une liste de jours (par paquets de 30 jours).
   static Future<List<QueryDocumentSnapshot<Map<String, dynamic>>>> _byDays(
-      CollectionReference<Map<String, dynamic>> col, String shopId, List<String> days) async {
+      CollectionReference<Map<String, dynamic>> col, String shopId, List<String> days,
+      {String? agentId}) async {
     final out = <QueryDocumentSnapshot<Map<String, dynamic>>>[];
     for (var i = 0; i < days.length; i += 30) {
       final chunk = days.sublist(i, i + 30 > days.length ? days.length : i + 30);
-      final q = await readQuery(col
-          .where('shopId', isEqualTo: shopId)
-          .where('day', whereIn: chunk));
+      Query<Map<String, dynamic>> base = col.where('shopId', isEqualTo: shopId);
+      if (agentId != null) base = base.where('agentId', isEqualTo: agentId);
+      final q = await readQuery(base.where('day', whereIn: chunk));
       out.addAll(q.docs);
     }
     return out;
   }
 
-  static Future<List<Sale>> salesOfDays(String shopId, List<String> days) async =>
-      (await _byDays(sales, shopId, days)).map(Sale.fromDoc).toList();
+  /// [agentId] : seulement les ventes de cet agent (un agent ne lit que les siennes).
+  static Future<List<Sale>> salesOfDays(String shopId, List<String> days, {String? agentId}) async =>
+      (await _byDays(sales, shopId, days, agentId: agentId)).map(Sale.fromDoc).toList();
 
   static Future<List<StockMove>> movesOfDays(String shopId, List<String> days) async =>
       (await _byDays(moves, shopId, days)).map(StockMove.fromDoc).toList();

@@ -29,6 +29,7 @@ import 'conversations_screen.dart';
 import 'orders_screen.dart';
 import 'profile_screen.dart';
 import 'shop_picker_screen.dart';
+import 'guest_home_screen.dart';
 
 /// Onglets : Accueil | Commandes | Discussion | Profil (+ Gestion pour l'équipe).
 class HomeScreen extends StatefulWidget {
@@ -91,6 +92,12 @@ class _HomeScreenState extends State<HomeScreen> {
                     if (ready) CallService.watch(session);
                     if (ready) OfflineQueue.start();
                     BadgeService.start();
+                  }
+                  if (ready &&
+                      !session.canManage &&
+                      session.needsShopChoice &&
+                      session.shops.any((x) => x.id == GuestPrefs.shop.value)) {
+                    Db.updateProfile(widget.uid, {'shopId': GuestPrefs.shop.value});
                   }
                   if (ready && !_cleaned) {
                     _cleaned = true;

@@ -15,6 +15,7 @@ class Session {
   final StaffMember? staff; // responsable ou agent d'une boutique
   final List<Shop> shops; // boutiques actives
   final ShopSettings settings;
+  final String guestShopId; // boutique choisie par un visiteur sans compte
 
   const Session({
     required this.uid,
@@ -23,7 +24,11 @@ class Session {
     required this.staff,
     required this.shops,
     required this.settings,
+    this.guestShopId = '',
   });
+
+  /// Visiteur qui regarde le catalogue sans être connecté.
+  bool get isGuest => uid.isEmpty;
 
   bool get isStaff => staff != null && staff!.active;
   bool get canManage => isSuper || isStaff;
@@ -39,7 +44,7 @@ class Session {
 
   /// Boutique choisie par le client (ou boutique par défaut).
   String get clientShopId {
-    final id = user?.shopId ?? '';
+    final id = user?.shopId ?? guestShopId;
     if (shops.any((s) => s.id == id)) return id;
     return shops.isEmpty ? 'main' : '';
   }

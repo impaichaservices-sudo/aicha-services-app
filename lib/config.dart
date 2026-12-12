@@ -20,15 +20,15 @@ class AppConfig {
   static const isWeb = kIsWeb;
 
   /// Site de l'application (page de téléchargement + boutique en ligne).
-  static const siteUrl = 'https://impaichaservices-sudo.github.io/aicha-services-app/';
+  static const siteUrl = 'https://aichaservices.com/';
   static const androidApkUrl =
       'https://github.com/impaichaservices-sudo/aicha-services-app/releases/latest/download/aicha-services.apk';
 
   /// Pages publiques (GitHub Pages du dépôt).
   static const privacyUrl =
-      'https://impaichaservices-sudo.github.io/aicha-services-app/confidentialite.html';
+      'https://aichaservices.com/confidentialite.html';
   static const deleteAccountUrl =
-      'https://impaichaservices-sudo.github.io/aicha-services-app/suppression-compte.html';
+      'https://aichaservices.com/suppression-compte.html';
   static const tagline = 'Impression • Personnalisation • Formation';
   static const logo = 'assets/logo.png';
 

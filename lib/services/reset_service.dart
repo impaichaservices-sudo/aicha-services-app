@@ -28,6 +28,7 @@ const resetParts = [
       ['stockMovements']),
   ResetPart('orders', 'Commandes de l\'application', 'Commandes passées par les clients dans l\'application.',
       ['orders']),
+  ResetPart('expenses', 'Dépenses', 'Dépenses notées (loyer, électricité…).', ['expenses']),
   ResetPart('ratings', 'Avis des clients', 'Notes et commentaires laissés par les clients.', ['ratings']),
   ResetPart('logs', 'Journal d\'activité', 'Historique « qui a fait quoi ».', ['activityLogs']),
 ];

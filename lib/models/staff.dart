@@ -18,6 +18,7 @@ const staffPermLabels = {
   'docs': 'Devis et factures : créer, valider, signer, PDF',
   'docCancel': 'Annuler une facture validée (avec correction)',
   'payments': 'Encaisser les crédits et factures des clients',
+  'expenses': 'Noter les dépenses de la boutique (loyer, électricité, encre…)',
   'tarifs': 'Calcul impression : gérer les tarifs (m², conception, transport)',
 };
 

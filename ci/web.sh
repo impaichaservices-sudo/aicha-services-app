@@ -8,6 +8,9 @@ set -eo pipefail
 BUILD="$1"
 REPO="${GITHUB_REPOSITORY:?}"
 NAME="${REPO#*/}"
+# Domaine de la boutique (vide = adresse GitHub)
+DOMAIN="aichaservices.com"
+if [ -n "$DOMAIN" ]; then BASE="/app/"; else BASE="/$NAME/app/"; fi
 
 echo "-- Fichiers web"
 if [ ! -d web ]; then
@@ -32,7 +35,7 @@ DEFINES=(--dart-define=BUILD_NUMBER=$BUILD)
 for v in FIREBASE_WEB_API_KEY FIREBASE_WEB_APP_ID FIREBASE_SENDER_ID FIREBASE_PROJECT_ID FIREBASE_STORAGE_BUCKET; do
   if [ -n "${!v:-}" ]; then DEFINES+=("--dart-define=$v=${!v}"); fi
 done
-if ! flutter build web --release --base-href "/$NAME/app/" "${DEFINES[@]}" 2>&1 | tee web.log; then
+if ! flutter build web --release --base-href "$BASE" "${DEFINES[@]}" 2>&1 | tee web.log; then
   grep -E "Error:|error:|^lib/.*:[0-9]+:[0-9]+" -A1 web.log | grep -v "^--$" \
     | head -25 | while IFS= read -r l; do echo "::error::WEB $l"; done || true
   exit 1
@@ -45,6 +48,7 @@ cp -r docs/. "$SITE/"
 cp assets/icon.png "$SITE/icon.png"
 cp -r build/web "$SITE/app"
 touch "$SITE/.nojekyll"
+if [ -n "$DOMAIN" ]; then echo "$DOMAIN" > "$SITE/CNAME"; fi
 
 echo "-- Publication sur la branche gh-pages"
 cd "$SITE"
@@ -54,4 +58,4 @@ git config user.email "aicha-build@users.noreply.github.com"
 git add -A
 git commit -qm "Site v$BUILD"
 git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git" gh-pages
-echo "Site publié : https://${REPO%%/*}.github.io/$NAME/"
+if [ -n "$DOMAIN" ]; then echo "Site publié : https://$DOMAIN/"; else echo "Site publié : https://${REPO%%/*}.github.io/$NAME/"; fi

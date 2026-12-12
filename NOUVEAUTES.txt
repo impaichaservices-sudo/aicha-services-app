@@ -8,3 +8,13 @@
 - Travail hors connexion étendu (commandes, discussions, fichiers, équipe, réglages, rapports, première vente)
 - Avis des clients (accueil, qualité, délai) + rapport mensuel/annuel + propositions d'amélioration
 - Envoyer l'application à un client par WhatsApp (fiche client, après une vente, accueil agent)
+- Catalogue visible sans compte ; « Se connecter » en haut ; compte demandé seulement pour commander ou écrire
+- Suivi de commande en étapes avec heures et date prévue
+- Maquette (BAT) : le client valide ou demande une modification
+- « Mes travaux » : commandes triées par urgence, étape suivante en un toucher
+- Tableau de bord du responsable + relance des crédits par WhatsApp
+- Dépenses de la boutique et bénéfice net sur le tableau de bord
+- Réponses rapides dans les discussions (équipe)
+- « Commander à nouveau » pour les clients
+- Objectifs de ventes des agents avec barre de progression
+- Site et liens sur aichaservices.com

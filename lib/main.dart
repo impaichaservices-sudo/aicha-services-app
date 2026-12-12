@@ -8,7 +8,7 @@ import 'package:provider/provider.dart';
 import 'config.dart';
 import 'firebase_options.dart';
 import 'nav.dart';
-import 'screens/auth_screen.dart';
+import 'screens/guest_home_screen.dart';
 import 'screens/home_screen.dart';
 import 'services/auth_service.dart';
 import 'services/notify_service.dart';
@@ -73,7 +73,7 @@ class ShopApp extends StatelessWidget {
             );
           }
           final user = snap.data;
-          if (user == null) return const AuthScreen();
+          if (user == null) return const GuestHomeScreen();
           return HomeScreen(key: ValueKey(user.uid), uid: user.uid);
         },
       ),

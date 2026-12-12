@@ -12,6 +12,7 @@ import '../widgets/common.dart';
 import '../widgets/product_image.dart';
 import 'cart_screen.dart';
 import 'chat_screen.dart';
+import '../widgets/login_gate.dart';
 
 /// Fiche service : grande image, prix, description, quantité, précisions.
 class ItemDetailScreen extends StatefulWidget {
@@ -46,6 +47,8 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
   }
 
   Future<void> _ask() async {
+    if (!await requireLogin(context, 'Créez un compte ou connectez-vous pour poser une question à la boutique.')) return;
+    if (!mounted) return;
     final uid = AuthService.current?.uid;
     if (uid == null) return;
     final s = sessionOf(context, listen: false);
@@ -67,6 +70,8 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
   }
 
   Future<void> _call() async {
+    if (!await requireLogin(context, 'Créez un compte ou connectez-vous pour appeler la boutique depuis l\'application.')) return;
+    if (!mounted) return;
     final uid = AuthService.current?.uid;
     if (uid == null) return;
     final s = sessionOf(context, listen: false);

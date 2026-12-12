@@ -6,7 +6,7 @@ const orderSteps = ['nouvelle', 'confirmee', 'en_cours', 'prete', 'livree'];
 const orderStatusLabels = {
   'nouvelle': 'Nouvelle',
   'confirmee': 'Confirmée',
-  'en_cours': 'En cours',
+  'en_cours': 'En préparation',
   'prete': 'Prête',
   'livree': 'Livrée / retirée',
   'annulee': 'Annulée',
@@ -85,6 +85,41 @@ class OrderItem {
       );
 }
 
+/// Maquette (BAT) envoyée au client pour validation avant impression.
+class OrderProof {
+  final String url;
+  final String name;
+  final String status; // attente | validee | modifier
+  final String comment;
+  final int version;
+  final DateTime? at;
+
+  const OrderProof({
+    required this.url,
+    required this.name,
+    this.status = 'attente',
+    this.comment = '',
+    this.version = 1,
+    this.at,
+  });
+
+  bool get waiting => status == 'attente';
+  bool get approved => status == 'validee';
+  bool get toChange => status == 'modifier';
+
+  static OrderProof? fromMap(Object? v) {
+    if (v is! Map || '${v['url'] ?? ''}'.isEmpty) return null;
+    return OrderProof(
+      url: '${v['url']}',
+      name: '${v['name'] ?? 'maquette'}',
+      status: '${v['status'] ?? 'attente'}',
+      comment: '${v['comment'] ?? ''}',
+      version: (v['version'] as num?)?.toInt() ?? 1,
+      at: (v['at'] as Timestamp?)?.toDate(),
+    );
+  }
+}
+
 class ShopOrder {
   final String id;
   final String number; // AS-00125
@@ -108,6 +143,9 @@ class ShopOrder {
   final String paymentStatus;
   final String status;
   final DateTime? createdAt;
+  final Map<String, DateTime> statusTimes; // heure de chaque étape
+  final String dueDate; // date prévue aaaa-mm-jj ('' = non fixée)
+  final OrderProof? proof;
 
   const ShopOrder({
     this.id = '',
@@ -132,7 +170,34 @@ class ShopOrder {
     this.paymentStatus = 'en_attente',
     this.status = 'nouvelle',
     this.createdAt,
+    this.statusTimes = const {},
+    this.dueDate = '',
+    this.proof,
   });
+
+  DateTime? get due => dueDate.isEmpty ? null : DateTime.tryParse(dueDate);
+
+  /// En retard : date prévue dépassée et pas encore prête.
+  bool get late {
+    final d = due;
+    if (d == null || isClosed || status == 'prete') return false;
+    final now = DateTime.now();
+    return DateTime(now.year, now.month, now.day).isAfter(d);
+  }
+
+  bool get dueToday {
+    final d = due;
+    if (d == null) return false;
+    final n = DateTime.now();
+    return d.year == n.year && d.month == n.month && d.day == n.day;
+  }
+
+  /// Étape suivante du suivi ('' si terminée).
+  String get nextStep {
+    final i = orderSteps.indexOf(status);
+    if (i < 0 || i >= orderSteps.length - 1) return '';
+    return orderSteps[i + 1];
+  }
 
   bool get isOnlinePayment => paymentMethod != 'especes';
   bool get isDelivery => delivery == 'livraison';
@@ -208,6 +273,13 @@ class ShopOrder {
       paymentStatus: (d['paymentStatus'] ?? 'en_attente') as String,
       status: (d['status'] ?? 'nouvelle') as String,
       createdAt: (d['createdAt'] as Timestamp?)?.toDate(),
+      statusTimes: {
+        if (d['statusTimes'] is Map)
+          for (final e in (d['statusTimes'] as Map).entries)
+            if (e.value is Timestamp) '${e.key}': (e.value as Timestamp).toDate(),
+      },
+      dueDate: (d['dueDate'] ?? '') as String,
+      proof: OrderProof.fromMap(d['proof']),
     );
   }
 }

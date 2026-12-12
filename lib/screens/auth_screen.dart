@@ -9,7 +9,11 @@ import '../utils.dart';
 
 /// Connexion / inscription par NUMÉRO DE TÉLÉPHONE + mot de passe.
 class AuthScreen extends StatefulWidget {
-  const AuthScreen({super.key});
+  /// Ouvert depuis le catalogue (visiteur) : bouton retour, fermeture après connexion.
+  final bool asPage;
+  final bool startRegister;
+  final String reason;
+  const AuthScreen({super.key, this.asPage = false, this.startRegister = false, this.reason = ''});
 
   @override
   State<AuthScreen> createState() => _AuthScreenState();
@@ -21,7 +25,7 @@ class _AuthScreenState extends State<AuthScreen> {
   final _phone = TextEditingController();
   final _password = TextEditingController();
   final _password2 = TextEditingController();
-  bool _register = false;
+  late bool _register = widget.startRegister;
   bool _busy = false;
   bool _hide = true;
   String? _error;
@@ -49,6 +53,9 @@ class _AuthScreenState extends State<AuthScreen> {
         );
       } else {
         await AuthService.signIn(_phone.text, _password.text);
+      }
+      if (widget.asPage && mounted && Navigator.of(context).canPop()) {
+        Navigator.of(context).pop(true);
       }
     } catch (e) {
       setState(() => _error = AuthService.message(e));
@@ -154,6 +161,9 @@ class _AuthScreenState extends State<AuthScreen> {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     return Scaffold(
+      appBar: widget.asPage
+          ? AppBar(title: Text(_register ? 'Créer un compte' : 'Se connecter'))
+          : null,
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
@@ -163,7 +173,17 @@ class _AuthScreenState extends State<AuthScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Image.asset(AppConfig.logo, height: 200),
+                  if (widget.reason.isNotEmpty)
+                    Container(
+                      margin: const EdgeInsets.only(bottom: 14),
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF1F7EF),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Text(widget.reason, textAlign: TextAlign.center),
+                    ),
+                  Image.asset(AppConfig.logo, height: widget.asPage ? 110 : 200),
                   const SizedBox(height: 4),
                   Text(AppConfig.slogan,
                       textAlign: TextAlign.center,

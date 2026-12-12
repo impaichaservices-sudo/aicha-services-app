@@ -20,6 +20,7 @@ import '../services/session.dart';
 import '../utils.dart';
 import '../widgets/item_card.dart';
 import '../widgets/product_image.dart';
+import '../widgets/quick_replies.dart';
 
 /// Discussion entre un client et l'équipe (même écran des deux côtés).
 class ChatScreen extends StatefulWidget {
@@ -777,6 +778,20 @@ class _ChatScreenState extends State<ChatScreen> {
           tooltip: 'Plus d\'actions',
           onPressed: _sending ? null : _attach,
           icon: const Icon(Icons.add_circle_outline, color: AppConfig.green),
+        ),
+      if (widget.asShop)
+        IconButton(
+          tooltip: 'Réponses rapides',
+          visualDensity: VisualDensity.compact,
+          onPressed: _sending
+              ? null
+              : () async {
+                  final t = await pickQuickReply(context);
+                  if (t == null || !mounted) return;
+                  _text.text = t;
+                  _text.selection = TextSelection.collapsed(offset: t.length);
+                },
+          icon: const Icon(Icons.bolt_rounded, color: Color(0xFFF9A825)),
         ),
       Expanded(
         child: TextField(

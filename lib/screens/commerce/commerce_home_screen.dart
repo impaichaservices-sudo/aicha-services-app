@@ -19,6 +19,10 @@ import 'reports_screen.dart';
 import 'sales_screen.dart';
 import 'templates_screen.dart';
 import '../../widgets/share_app.dart';
+import '../work_list_screen.dart';
+import 'dashboard_screen.dart';
+import 'finance_screens.dart';
+import '../../services/finance_service.dart';
 
 /// GESTION COMMERCIALE : caisse, stock, clôtures.
 class CommerceHomeScreen extends StatefulWidget {
@@ -266,6 +270,30 @@ class _CommerceHomeScreenState extends State<CommerceHomeScreen> {
               'Fiches clients, ventes à crédit, paiements',
               () => _push(CustomersScreen(shopId: _shopId)),
               color: const Color(0xFF00838F)),
+        if (s.isSuper || (s.staff?.isManager ?? false) || s.can('reports'))
+          _tile(Icons.dashboard_rounded, 'Tableau de bord',
+              'Chiffres du jour, de la semaine, du mois, bénéfice, alertes',
+              () => _push(DashboardScreen(shopId: _shopId)),
+              color: const Color(0xFF1B5E20)),
+        if (s.can('sales') || s.can('payments') || s.isSuper || (s.staff?.isManager ?? false))
+          _tile(Icons.notifications_active_rounded, 'Relance des crédits',
+              'Clients qui doivent de l\'argent, rappel WhatsApp en un toucher',
+              () => _push(CreditsScreen(shopId: _shopId)),
+              color: const Color(0xFFC62828)),
+        if (Finance.canExpenses(s, _shopId) || s.can('reports'))
+          _tile(Icons.payments_rounded, 'Dépenses',
+              'Loyer, électricité, encre… pour connaître le vrai bénéfice',
+              () => _push(ExpensesScreen(shopId: _shopId)),
+              color: const Color(0xFFE65100)),
+        if (s.isSuper || (s.staff?.isManager ?? false) || s.can('reports'))
+          _tile(Icons.flag_rounded, 'Objectifs des agents',
+              'Objectif de ventes du mois et progression de chacun',
+              () => _push(GoalsScreen(shopId: _shopId)),
+              color: const Color(0xFF6A1B9A)),
+        _tile(Icons.task_alt_rounded, 'Travaux à faire',
+            'Commandes triées par urgence, étape suivante en un toucher',
+            () => _push(WorkListScreen(shopId: s.isSuper ? null : _shopId, me: s.me)),
+            color: const Color(0xFFE65100)),
         _tile(Icons.straighten_rounded, 'Calcul impression (AGPRINT\'CALC)',
             'Dimensions et quantité → prix automatique, devis, facture',
             () => _push(PrintCalcScreen(shopId: _shopId)),

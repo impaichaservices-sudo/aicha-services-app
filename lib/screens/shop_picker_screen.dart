@@ -4,6 +4,7 @@ import '../config.dart';
 import '../models/shop.dart';
 import '../services/db.dart';
 import '../services/session.dart';
+import 'guest_home_screen.dart';
 
 /// « Choisissez votre boutique AÏCHA SERVICES ».
 class ShopPickerScreen extends StatelessWidget {
@@ -11,6 +12,11 @@ class ShopPickerScreen extends StatelessWidget {
   const ShopPickerScreen({super.key, this.firstTime = false});
 
   Future<void> _choose(BuildContext context, Session s, Shop shop) async {
+    if (s.isGuest) {
+      await GuestPrefs.setShop(shop.id);
+      if (context.mounted && Navigator.of(context).canPop()) Navigator.of(context).pop();
+      return;
+    }
     await Db.updateProfile(s.uid, {'shopId': shop.id});
     // La discussion générale suit la nouvelle boutique.
     try {

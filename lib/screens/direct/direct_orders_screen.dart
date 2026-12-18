@@ -9,6 +9,94 @@ import '../../utils.dart';
 import '../admin/admin_orders_screen.dart';
 import 'direct_order_form.dart';
 
+/// Commandes refusées par le serveur : visibles, jamais perdues, à renvoyer.
+class FailedDirectOrdersCard extends StatefulWidget {
+  const FailedDirectOrdersCard({super.key});
+
+  @override
+  State<FailedDirectOrdersCard> createState() => _FailedDirectOrdersCardState();
+}
+
+class _FailedDirectOrdersCardState extends State<FailedDirectOrdersCard> {
+  bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    DirectOrders.loadFailed();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = sessionOf(context);
+    return ValueListenableBuilder<List<FailedDirectOrder>>(
+      valueListenable: DirectOrders.failed,
+      builder: (context, list, _) {
+        if (list.isEmpty) return const SizedBox.shrink();
+        final rules = list.any((x) => x.error.contains('permission'));
+        return Card(
+          color: const Color(0xFFFFEBEE),
+          margin: const EdgeInsets.only(bottom: 12),
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Text('⚠️ ${list.length} commande(s) directe(s) pas encore enregistrée(s) sur le serveur',
+                  style: const TextStyle(fontWeight: FontWeight.w900, color: Color(0xFFC62828))),
+              const SizedBox(height: 4),
+              Text(rules
+                  ? 'Firebase les a refusées : les règles Firebase ne sont pas à jour. '
+                      'Collez les nouvelles règles dans Firebase, puis appuyez sur « Réessayer ».'
+                  : 'Elles sont gardées sur ce téléphone. Appuyez sur « Réessayer ».'),
+              const SizedBox(height: 6),
+              for (final x in list)
+                Row(children: [
+                  Expanded(
+                    child: Text('${x.number} · ${x.draft.customerName} · ${categoryLabel(x.draft.category)}',
+                        style: const TextStyle(fontWeight: FontWeight.w700)),
+                  ),
+                  IconButton(
+                    tooltip: 'Supprimer de ce téléphone',
+                    onPressed: _busy
+                        ? null
+                        : () async {
+                            final ok = await showDialog<bool>(
+                              context: context,
+                              builder: (c) => AlertDialog(
+                                title: const Text('Supprimer ?'),
+                                content: Text('La commande ${x.number} sera effacée de ce téléphone.'),
+                                actions: [
+                                  TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Non')),
+                                  FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Oui')),
+                                ],
+                              ),
+                            );
+                            if (ok == true) await DirectOrders.dropFailed(x);
+                          },
+                    icon: const Icon(Icons.delete_outline),
+                  ),
+                ]),
+              FilledButton.icon(
+                onPressed: _busy
+                    ? null
+                    : () async {
+                        setState(() => _busy = true);
+                        for (final x in List.of(list)) {
+                          await DirectOrders.retryFailed(s, x);
+                        }
+                        await Future.delayed(const Duration(seconds: 4));
+                        if (mounted) setState(() => _busy = false);
+                      },
+                icon: const Icon(Icons.refresh),
+                label: Text(_busy ? 'Envoi…' : 'Réessayer'),
+              ),
+            ]),
+          ),
+        );
+      },
+    );
+  }
+}
+
 bool _sameDay(DateTime? a, DateTime b) =>
     a != null && a.year == b.year && a.month == b.month && a.day == b.day;
 
@@ -98,7 +186,12 @@ class _DirectOrdersScreenState extends State<DirectOrdersScreen> {
       body: StreamBuilder<List<ShopOrder>>(
         stream: _orders,
         builder: (context, snap) {
-          if (snap.hasError) return Center(child: Text(friendlyError(snap.error)));
+          if (snap.hasError) {
+            return ListView(padding: const EdgeInsets.all(16), children: [
+              const FailedDirectOrdersCard(),
+              Text('La liste ne peut pas s\'afficher : ${friendlyError(snap.error)}'),
+            ]);
+          }
           if (!snap.hasData) return const Center(child: CircularProgressIndicator());
           final all = snap.data!;
           final now = DateTime.now();
@@ -115,6 +208,7 @@ class _DirectOrdersScreenState extends State<DirectOrdersScreen> {
                 .contains(q);
           }).toList();
           return ListView(padding: const EdgeInsets.fromLTRB(12, 10, 12, 90), children: [
+            const FailedDirectOrdersCard(),
             SingleChildScrollView(
               scrollDirection: Axis.horizontal,
               child: Row(children: [

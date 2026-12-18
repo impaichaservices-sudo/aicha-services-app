@@ -141,6 +141,30 @@ public class AichaMediaPlugin implements FlutterPlugin, ActivityAware,
         }
     }
 
+    /** Mesure avec la caméra : "yes", "install" (à installer depuis le Play Store) ou "no". */
+    private String arStatus() {
+        if (Build.VERSION.SDK_INT < 24) return "no";
+        try {
+            com.google.ar.core.ArCoreApk.Availability a =
+                    com.google.ar.core.ArCoreApk.getInstance().checkAvailability(context);
+            for (int i = 0; i < 10 && a.isTransient(); i++) {
+                try {
+                    Thread.sleep(200);
+                } catch (InterruptedException ignored) {
+                }
+                a = com.google.ar.core.ArCoreApk.getInstance().checkAvailability(context);
+            }
+            if (a == com.google.ar.core.ArCoreApk.Availability.SUPPORTED_INSTALLED) return "yes";
+            if (a == com.google.ar.core.ArCoreApk.Availability.SUPPORTED_APK_TOO_OLD
+                    || a == com.google.ar.core.ArCoreApk.Availability.SUPPORTED_NOT_INSTALLED) {
+                return "install";
+            }
+            return "no";
+        } catch (Throwable e) {
+            return "no";
+        }
+    }
+
     @Override
     public void onAttachedToActivity(ActivityPluginBinding binding) {
         activity = binding.getActivity();
@@ -512,6 +536,27 @@ public class AichaMediaPlugin implements FlutterPlugin, ActivityAware,
                 Boolean on = call.argument("on");
                 setShowOnLock(on != null && on);
                 result.success(null);
+                break;
+            }
+            case "arStatus": {
+                result.success(arStatus());
+                break;
+            }
+            case "measureAr": {
+                if (activity == null) {
+                    result.success(null);
+                    break;
+                }
+                final MethodChannel.Result r = result;
+                MeasureActivity.MeasureBridge.start(activity, (cm, error) -> main.post(() -> {
+                    java.util.Map<String, Object> m = new java.util.HashMap<>();
+                    m.put("cm", cm);
+                    m.put("error", error);
+                    try {
+                        r.success(m);
+                    } catch (Throwable ignored) {
+                    }
+                }));
                 break;
             }
             default:

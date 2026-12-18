@@ -9,6 +9,7 @@ import '../../services/session.dart';
 import '../../utils.dart';
 import 'commerce_widgets.dart';
 import 'docs_screen.dart';
+import '../measure/measure_tool.dart';
 
 double _num(String s) => double.tryParse(s.trim().replaceAll(' ', '').replaceAll(',', '.')) ?? 0;
 
@@ -194,6 +195,19 @@ class _PrintCalcScreenState extends State<PrintCalcScreen> {
                 ),
               ),
             ]),
+            const SizedBox(height: 6),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: MeasureButton(onResult: (r) {
+                String f(double cm) => _unit == 'm' ? (cm / 100).toStringAsFixed(2) : cmText(cm);
+                setState(() {
+                  if (r.width != null) _w.text = f(r.width!);
+                  if (r.height != null) _h.text = f(r.height!);
+                });
+                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                    content: Text('Dimensions remplies. Mesure estimée : vérifiez au mètre avant l\'impression.')));
+              }),
+            ),
             const SizedBox(height: 10),
             TextField(
               controller: _q,

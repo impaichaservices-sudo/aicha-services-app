@@ -1,3 +1,5 @@
+- Mesurer sans mètre : avec la caméra (point à point) sur les téléphones compatibles, ou par photo avec une feuille A4 sur tous les appareils
+- Commandes directes : une commande refusée par le serveur n'est plus perdue (bouton Réessayer)
 - Commandes directes (boutique, téléphone, WhatsApp, rendez-vous) : formulaire complet
 - Affectation à un agent, historique non effaçable, suivi en étapes, calendrier
 - Rubrique COMMANDES DIRECTES : chiffres du jour, filtres, recherche, retards

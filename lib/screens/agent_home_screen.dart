@@ -202,6 +202,7 @@ class _AgentHomeScreenState extends State<AgentHomeScreen> {
               ]);
             },
           ),
+        const FailedDirectOrdersCard(),
         MyGoalCard(shopId: _shopId),
         StreamBuilder<List<ShopOrder>>(
           stream: _orders,

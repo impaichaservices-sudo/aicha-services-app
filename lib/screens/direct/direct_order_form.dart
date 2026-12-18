@@ -10,6 +10,7 @@ import '../../services/file_service.dart';
 import '../../services/session.dart';
 import '../../utils.dart';
 import '../admin/admin_orders_screen.dart';
+import '../measure/measure_tool.dart';
 
 int _int(String s) => int.tryParse(s.replaceAll(RegExp(r'[^0-9]'), '')) ?? 0;
 String _hm(TimeOfDay t) => '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
@@ -254,7 +255,25 @@ class _DirectOrderFormScreenState extends State<DirectOrderFormScreen> {
             decoration: const InputDecoration(labelText: 'Quantité'),
           ),
           for (final k in cat.fields)
-            TextField(controller: _specCtrl(k), decoration: InputDecoration(labelText: specLabels[k])),
+            TextField(
+              controller: _specCtrl(k),
+              decoration: InputDecoration(
+                labelText: specLabels[k],
+                suffixIcon: k == 'dimensions'
+                    ? IconButton(
+                        tooltip: 'Mesurer sans mètre',
+                        icon: const Icon(Icons.straighten_rounded, color: AppConfig.green),
+                        onPressed: () async {
+                          final r = await openMeasure(context);
+                          if (r == null || r.width == null) return;
+                          setState(() => _specCtrl(k).text = r.height == null
+                              ? '${cmText(r.width!)} cm'
+                              : '${cmText(r.width!)} × ${cmText(r.height!)} cm (mesure estimée)');
+                        },
+                      )
+                    : null,
+              ),
+            ),
           TextField(
             controller: _notes,
             maxLines: 2,

@@ -36,3 +36,8 @@ android {
         consumerProguardFiles 'proguard-rules.pro'
     }
 }
+
+dependencies {
+    // Mesure avec la caméra (réalité augmentée, facultative : marche sans sur les autres téléphones)
+    implementation 'com.google.ar:core:1.44.0'
+}

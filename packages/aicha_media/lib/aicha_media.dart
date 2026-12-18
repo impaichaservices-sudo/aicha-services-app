@@ -36,6 +36,28 @@ class AichaMedia {
     }
   }
 
+  /// Mesure avec la caméra : 'yes', 'install' (Services Google pour la RA à installer) ou 'no'.
+  static Future<String> arStatus() async {
+    if (kIsWeb) return 'no';
+    try {
+      return (await _ch.invokeMethod<String>('arStatus')) ?? 'no';
+    } catch (_) {
+      return 'no';
+    }
+  }
+
+  /// Ouvre l'écran de mesure (caméra). Renvoie les distances en cm (paires A-B),
+  /// null si fermé sans mesure. Lève une erreur (message en français) si impossible.
+  static Future<List<double>?> measureAr() async {
+    final m = await _ch.invokeMapMethod<String, dynamic>('measureAr');
+    if (m == null) return null;
+    final err = m['error'];
+    if (err is String && err.isNotEmpty) throw MeasureError(err);
+    final l = m['cm'];
+    if (l is! List) return null;
+    return l.map((e) => (e as num).toDouble()).toList();
+  }
+
   static Future<bool> hasMic() async =>
       (await _ch.invokeMethod<bool>('hasMic')) ?? false;
 
@@ -148,6 +170,13 @@ class AichaMedia {
   }
 }
 
+
+class MeasureError implements Exception {
+  final String message;
+  const MeasureError(this.message);
+  @override
+  String toString() => message;
+}
 
 class _NoChannel extends MethodChannel {
   const _NoChannel() : super('aicha_media');

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../models/commerce.dart';
@@ -33,6 +34,55 @@ class DirectOrderDraft {
   int advance = 0;
   String payMethod = 'especes';
   String delivery = 'retrait';
+
+  Map<String, dynamic> toJson() => {
+        'source': source, 'customerName': customerName, 'phone': phone, 'company': company,
+        'address': address, 'category': category, 'description': description, 'qty': qty,
+        'specs': specs, 'notes': notes, 'attachments': attachments, 'requiresProof': requiresProof,
+        'received': received.millisecondsSinceEpoch, 'due': due?.millisecondsSinceEpoch,
+        'dueTime': dueTime, 'appointment': appointment?.millisecondsSinceEpoch,
+        'appointmentNote': appointmentNote, 'price': price, 'advance': advance,
+        'payMethod': payMethod, 'delivery': delivery,
+      };
+
+  static DirectOrderDraft fromJson(Map m) {
+    DateTime? t(Object? v) => v is int ? DateTime.fromMillisecondsSinceEpoch(v) : null;
+    return DirectOrderDraft()
+      ..source = '${m['source'] ?? 'boutique'}'
+      ..customerName = '${m['customerName'] ?? ''}'
+      ..phone = '${m['phone'] ?? ''}'
+      ..company = '${m['company'] ?? ''}'
+      ..address = '${m['address'] ?? ''}'
+      ..category = '${m['category'] ?? 'autre'}'
+      ..description = '${m['description'] ?? ''}'
+      ..qty = (m['qty'] as num?)?.toInt() ?? 1
+      ..specs = {for (final e in ((m['specs'] as Map?) ?? {}).entries) '${e.key}': '${e.value}'}
+      ..notes = '${m['notes'] ?? ''}'
+      ..attachments = [
+        for (final a in (m['attachments'] as List?) ?? const [])
+          {for (final e in (a as Map).entries) '${e.key}': '${e.value}'}
+      ]
+      ..requiresProof = m['requiresProof'] != false
+      ..received = t(m['received']) ?? DateTime.now()
+      ..due = t(m['due'])
+      ..dueTime = '${m['dueTime'] ?? ''}'
+      ..appointment = t(m['appointment'])
+      ..appointmentNote = '${m['appointmentNote'] ?? ''}'
+      ..price = (m['price'] as num?)?.toInt() ?? 0
+      ..advance = (m['advance'] as num?)?.toInt() ?? 0
+      ..payMethod = '${m['payMethod'] ?? 'especes'}'
+      ..delivery = '${m['delivery'] ?? 'retrait'}';
+  }
+}
+
+/// Commande refusée par le serveur, gardée sur le téléphone pour réessayer.
+class FailedDirectOrder {
+  final String id;
+  final String shopId;
+  final String number;
+  final String error;
+  final DirectOrderDraft draft;
+  FailedDirectOrder(this.id, this.shopId, this.number, this.error, this.draft);
 }
 
 /// Événement de l'historique (orders/{id}/events).
@@ -123,9 +173,10 @@ class DirectOrders {
       '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
   /// Crée la commande (marche sans connexion). Renvoie son identifiant.
-  static Future<String> create(Session s, String shopId, DirectOrderDraft f, {String? id}) async {
+  static Future<String> create(Session s, String shopId, DirectOrderDraft f,
+      {String? id, String? presetNumber, bool retry = false}) async {
     final ref = id == null ? Db.orders.doc() : Db.orders.doc(id);
-    final number = await Commerce.nextNumber(s, shopId, 'CMD', 'cmd');
+    final String number = presetNumber ?? await Commerce.nextNumber(s, shopId, 'CMD', 'cmd');
     final buyerId = await findAccount(shopId, f.phone);
     final custId = customerIdFor(shopId, f.phone);
     final b = Commerce.batch();
@@ -185,13 +236,23 @@ class DirectOrders {
       'updatedAt': FieldValue.serverTimestamp(),
     });
     _event(b, s, ref.id, 'creation', newValue: '$number · ${f.customerName} · ${fcfaPlain(f.price)}');
+    // La commande part seule : si la fiche client ou le journal sont refusés,
+    // la commande n'est pas perdue pour autant.
+    final write = b.commit();
+    SyncStatus.trackWrite(write);
+    await _keepFailed(ref.id, shopId, number, f, remove: true);
+    write.catchError((Object e) {
+      _keepFailed(ref.id, shopId, number, f, error: '$e');
+    });
+    if (retry) return ref.id;
+    final b2 = Commerce.batch();
     if (f.phone.isNotEmpty && (s.can('sales') || s.can('docs') || s.can('payments') || canCreate(s, shopId))) {
-      Commerce.upsertCustomer(b, shopId, f.customerName, f.phone);
+      Commerce.upsertCustomer(b2, shopId, f.customerName, f.phone);
     }
     final dev = await Commerce.deviceId();
-    Commerce.log(b, s, shopId, 'commande_directe', 'order', ref.id, dev,
+    Commerce.log(b2, s, shopId, 'commande_directe', 'order', ref.id, dev,
         {'numero': number, 'client': f.customerName, 'total': f.price});
-    Commerce.commit(b);
+    Commerce.commit(b2);
 
     // Avance : un vrai paiement de la caisse (pas de double comptage).
     if (f.advance > 0) {
@@ -225,6 +286,48 @@ class DirectOrders {
     }
     return ref.id;
   }
+
+  /// Commandes refusées par le serveur (gardées sur ce téléphone).
+  static final failed = ValueNotifier<List<FailedDirectOrder>>([]);
+  static const _failKey = 'direct_failed';
+
+  static Future<void> loadFailed() async {
+    final m = await Commerce.localGet(_failKey) ?? const {};
+    failed.value = [
+      for (final e in m.entries)
+        if (e.value is Map)
+          FailedDirectOrder(
+            e.key,
+            '${(e.value as Map)['shopId'] ?? 'main'}',
+            '${(e.value as Map)['number'] ?? ''}',
+            '${(e.value as Map)['error'] ?? ''}',
+            DirectOrderDraft.fromJson(((e.value as Map)['draft'] as Map?) ?? const {}),
+          ),
+    ];
+  }
+
+  static Future<void> _keepFailed(String id, String shopId, String number, DirectOrderDraft f,
+      {String error = '', bool remove = false}) async {
+    try {
+      final m = Map<String, dynamic>.from(await Commerce.localGet(_failKey) ?? const {});
+      if (remove) {
+        if (!m.containsKey(id)) return;
+        m.remove(id);
+      } else {
+        m[id] = {'shopId': shopId, 'number': number, 'error': error, 'draft': f.toJson()};
+      }
+      await Commerce.localSet(_failKey, m);
+      await loadFailed();
+    } catch (_) {}
+  }
+
+  /// Renvoie une commande refusée (par exemple après la mise à jour des règles).
+  static Future<void> retryFailed(Session s, FailedDirectOrder x) =>
+      create(s, x.shopId, x.draft, id: x.id, presetNumber: x.number, retry: true);
+
+  /// Abandonne une commande refusée (après l'avoir ressaisie, par exemple).
+  static Future<void> dropFailed(FailedDirectOrder x) =>
+      _keepFailed(x.id, x.shopId, x.number, x.draft, remove: true);
 
   /// Affecte un agent ; il reçoit une notification.
   static Future<void> assign(Session s, ShopOrder o, StaffMember m) async {

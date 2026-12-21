@@ -40,8 +40,21 @@ Future<DocumentSnapshot<Map<String, dynamic>>> readDoc(
 /// Lecture d'une liste : serveur si possible, sinon la copie de l'appareil.
 Future<QuerySnapshot<Map<String, dynamic>>> readQuery(Query<Map<String, dynamic>> q,
     {Duration wait = const Duration(seconds: 6)}) async {
+  final server = q.get();
   try {
-    return await q.get().timeout(wait);
+    return await server.timeout(wait);
+  } on TimeoutException {
+    // Connexion lente : on montre ce qui est déjà sur l'appareil, sauf si c'est vide
+    // (nouvelle installation, version web) : dans ce cas on attend le serveur.
+    try {
+      final cached = await q.get(const GetOptions(source: Source.cache));
+      if (cached.docs.isNotEmpty) return cached;
+    } catch (_) {}
+    try {
+      return await server.timeout(const Duration(seconds: 40));
+    } catch (_) {
+      return q.get(const GetOptions(source: Source.cache));
+    }
   } catch (e) {
     if (e is FirebaseException && e.code == 'permission-denied') {
       SyncStatus.denied.value = true; // les règles Firebase refusent la lecture

@@ -273,8 +273,9 @@ class _OrderWorkPanelState extends State<OrderWorkPanel> {
         if (x.uid == o.assignedTo) m = x;
       }
     }
-    if (ok != true || m == null) return;
-    await _run(() => DirectOrders.assign(s, o, m, note: note.text.trim()), '${m.name} est prévenu(e).');
+    final agent = m;
+    if (ok != true || agent == null) return;
+    await _run(() => DirectOrders.assign(s, o, agent, note: note.text.trim()), '${agent.name} est prévenu(e).');
   }
 
   // ---------- Paiement ----------

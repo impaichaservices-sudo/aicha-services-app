@@ -420,6 +420,11 @@ class Customer {
   final String company;
   final String email;
   final String notes;
+  final String type; // 'particulier' | 'entreprise'
+  final String nif; // numéro d'identification fiscale (entreprise)
+  final String rccm; // registre du commerce (entreprise)
+
+  bool get isCompany => type == 'entreprise' || (type.isEmpty && company.isNotEmpty);
 
   const Customer({
     required this.id,
@@ -431,6 +436,9 @@ class Customer {
     this.company = '',
     this.email = '',
     this.notes = '',
+    this.type = '',
+    this.nif = '',
+    this.rccm = '',
   });
 
   factory Customer.fromDoc(DocumentSnapshot<Map<String, dynamic>> d) {
@@ -448,6 +456,9 @@ class Customer {
         company: (m['company'] ?? '') as String,
         email: (m['email'] ?? '') as String,
         notes: (m['notes'] ?? '') as String,
+        type: '${m['type'] ?? ''}',
+        nif: '${m['nif'] ?? ''}',
+        rccm: '${m['rccm'] ?? ''}',
       );
 
   Map<String, dynamic> toMap() => {
@@ -459,6 +470,9 @@ class Customer {
         'company': company,
         'email': email,
         'notes': notes,
+        if (type.isNotEmpty) 'type': type,
+        if (nif.isNotEmpty) 'nif': nif,
+        if (rccm.isNotEmpty) 'rccm': rccm,
       };
 }
 

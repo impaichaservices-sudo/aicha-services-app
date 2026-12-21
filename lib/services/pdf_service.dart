@@ -111,6 +111,8 @@ class PdfService {
     final pale = mini ? PdfColors.white : _paleOf(st.color);
     final sig = d.signed ? pw.MemoryImage(base64Decode('${d.signature['png']}')) : null;
     final c = d.customer;
+    final hasRef = d.lines.any((l) => l.ref.trim().isNotEmpty);
+    final hasDisc = d.lines.any((l) => l.discount > 0);
     final p = pw.Document(title: '${d.title} ${d.number}');
     p.addPage(pw.MultiPage(
       pageFormat: PdfPageFormat.a4,
@@ -136,11 +138,18 @@ class PdfService {
             pw.Text(t('Client : '), style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
             pw.Expanded(
               child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
-                pw.Text(t(c.name), style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
-                if (c.company.isNotEmpty) pw.Text(t(c.company)),
+                if (c.isCompany && c.company.isNotEmpty) ...[
+                  pw.Text(t(c.company), style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
+                  if (c.name.isNotEmpty && c.name != c.company) pw.Text(t("À l'attention de : ${c.name}")),
+                ] else ...[
+                  pw.Text(t(c.name), style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
+                  if (c.company.isNotEmpty) pw.Text(t(c.company)),
+                ],
                 if (c.phone.isNotEmpty) pw.Text(t('Tél. ${c.phone}')),
                 if (c.address.isNotEmpty) pw.Text(t(c.address)),
                 if (c.email.isNotEmpty) pw.Text(t(c.email)),
+                if (c.nif.isNotEmpty) pw.Text(t('NIF : ${c.nif}')),
+                if (c.rccm.isNotEmpty) pw.Text(t('RCCM : ${c.rccm}')),
               ]),
             ),
           ]),
@@ -157,20 +166,25 @@ class PdfService {
           oddRowDecoration: st.tableStyle == 'zebre' ? pw.BoxDecoration(color: pale) : null,
           cellStyle: const pw.TextStyle(fontSize: 9.5),
           cellAlignments: {
-            2: pw.Alignment.centerRight,
-            3: pw.Alignment.centerRight,
-            4: pw.Alignment.centerRight,
-            5: pw.Alignment.centerRight,
+            for (var i = hasRef ? 2 : 1; i < (hasRef ? 1 : 0) + (hasDisc ? 1 : 0) + 4; i++)
+              i: pw.Alignment.centerRight,
           },
-          headers: [t('Réf.'), t('Désignation'), t('Qté'), t('Prix unit.'), t('Remise'), t('Montant')],
+          headers: [
+            if (hasRef) t('Réf.'),
+            t('Produit / service'),
+            t('Quantité'),
+            t('Prix unitaire'),
+            if (hasDisc) t('Remise'),
+            t('Montant'),
+          ],
           data: [
             for (final l in d.lines)
               [
-                t(l.ref),
+                if (hasRef) t(l.ref),
                 t(l.name),
-                t('${l.qty} ${l.unit}'),
+                t(l.unit.isEmpty || l.unit == 'unité' ? '${l.qty}' : '${l.qty} ${l.unit}'),
                 money(l.price),
-                l.discount > 0 ? money(l.discount) : '',
+                if (hasDisc) l.discount > 0 ? money(l.discount) : '',
                 money(l.total),
               ],
           ],

@@ -62,7 +62,8 @@ class _DocsScreenState extends State<DocsScreen> {
               if (_q.isEmpty) return true;
               return d.number.toLowerCase().contains(_q) ||
                   d.customer.name.toLowerCase().contains(_q) ||
-                  d.customer.phone.contains(_q);
+                  d.customer.phone.contains(_q) ||
+                  d.customer.company.toLowerCase().contains(_q);
             }).toList();
             final unpaid = isInv
                 ? all
@@ -117,7 +118,7 @@ class _DocsScreenState extends State<DocsScreen> {
                       style: TextStyle(
                           fontWeight: FontWeight.w800,
                           decoration: d.status.startsWith('annul') ? TextDecoration.lineThrough : null)),
-                  subtitle: Text('${d.customer.name} · ${shortDate(d.at)}\n${d.displayStatus(paid[d.id] ?? 0)}'),
+                  subtitle: Text('${d.customer.isCompany && d.customer.company.isNotEmpty ? d.customer.company : d.customer.name} · ${shortDate(d.at)}\n${d.displayStatus(paid[d.id] ?? 0)}'),
                   isThreeLine: true,
                   trailing: Row(mainAxisSize: MainAxisSize.min, children: [
                     Text(fcfa(d.total), style: const TextStyle(fontWeight: FontWeight.w800)),
@@ -163,9 +164,11 @@ class _LineCtl {
   final DocLine l;
   final TextEditingController name;
   final TextEditingController price;
+  final TextEditingController qty;
   _LineCtl(this.l)
       : name = TextEditingController(text: l.name),
-        price = TextEditingController(text: l.price == 0 ? '' : '${l.price}');
+        price = TextEditingController(text: l.price == 0 ? '' : '${l.price}'),
+        qty = TextEditingController(text: '${l.qty}');
 }
 
 class _DocFormScreenState extends State<DocFormScreen> {
@@ -176,6 +179,9 @@ class _DocFormScreenState extends State<DocFormScreen> {
   late final _company = TextEditingController(text: _c0?.company ?? '');
   late final _address = TextEditingController(text: _c0?.address ?? '');
   late final _email = TextEditingController(text: _c0?.email ?? '');
+  late final _nif = TextEditingController(text: _c0?.nif ?? '');
+  late final _rccm = TextEditingController(text: _c0?.rccm ?? '');
+  late bool _company0 = _c0?.isCompany ?? false; // client entreprise ?
   late final _discount = TextEditingController(text: _d == null || _d!.discount == 0 ? '' : '${_d!.discount}');
   late final _tax = TextEditingController(text: _d == null || _d!.taxRate == 0 ? '' : '${_d!.taxRate}');
   late final _notes = TextEditingController(text: _d?.notes ?? widget.notes);
@@ -208,6 +214,7 @@ class _DocFormScreenState extends State<DocFormScreen> {
     for (final c in _lines) {
       c.l
         ..name = c.name.text.trim()
+        ..qty = (int.tryParse(c.qty.text.trim()) ?? 1).clamp(1, 1000000).toInt()
         ..price = int.tryParse(c.price.text.replaceAll(RegExp(r'[^0-9]'), '')) ?? 0;
       if (c.l.name.isNotEmpty) out.add(c.l);
     }
@@ -229,6 +236,9 @@ class _DocFormScreenState extends State<DocFormScreen> {
       _company.text = c.company;
       _address.text = c.address;
       _email.text = c.email;
+      _nif.text = c.nif;
+      _rccm.text = c.rccm;
+      _company0 = c.isCompany;
     });
   }
 
@@ -282,23 +292,30 @@ class _DocFormScreenState extends State<DocFormScreen> {
   Customer get _customer => Customer(
         id: '',
         shopId: widget.shopId,
-        name: _name.text.trim(),
+        // Entreprise sans personne à contacter : le nom de l'entreprise sert de nom.
+        name: _name.text.trim().isEmpty && _company0 ? _company.text.trim() : _name.text.trim(),
         phone: _phone.text.trim(),
         company: _company.text.trim(),
         address: _address.text.trim(),
         email: _email.text.trim(),
+        type: _company0 ? 'entreprise' : 'particulier',
+        nif: _company0 ? _nif.text.trim() : '',
+        rccm: _company0 ? _rccm.text.trim() : '',
       );
 
   bool _check() {
     String? err;
-    if (_name.text.trim().isEmpty) {
+    if (_company0 && _company.text.trim().isEmpty) {
+      err = 'Écrivez le nom de l\'entreprise.';
+    } else if (!_company0 && _name.text.trim().isEmpty) {
       err = 'Écrivez le nom du client.';
     } else if (_phone.text.trim().isEmpty) {
       err = 'Écrivez le téléphone du client.';
     } else if (_clean.isEmpty) {
-      err = 'Écrivez au moins une ligne (désignation et prix).';
+      err = 'Écrivez au moins un produit (nom, quantité et prix unitaire).';
     } else if (_clean.any((l) => l.price <= 0)) {
-      err = 'Une ligne n\'a pas de prix.';
+      final l = _clean.firstWhere((l) => l.price <= 0);
+      err = 'Écrivez le prix unitaire de « ${l.name} ».';
     }
     if (err != null) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(err)));
     return err == null;
@@ -375,71 +392,106 @@ class _DocFormScreenState extends State<DocFormScreen> {
         ),
       );
 
-  Widget _lineRow(_LineCtl c, int i) => Card(
-        margin: const EdgeInsets.only(bottom: 8),
-        color: const Color(0xFFF7FAF5),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(10, 6, 4, 8),
-          child: Column(children: [
-            Row(children: [
-              Expanded(
-                child: TextField(
-                  controller: c.name,
-                  textCapitalization: TextCapitalization.sentences,
-                  decoration: InputDecoration(labelText: 'Ligne ${i + 1} : désignation', isDense: true),
-                  onChanged: (_) => setState(() {}),
-                ),
+  void _qty(_LineCtl c, int delta) {
+    final q = ((int.tryParse(c.qty.text.trim()) ?? 1) + delta).clamp(1, 1000000).toInt();
+    setState(() => c.qty.text = '$q');
+  }
+
+  Widget _lineRow(_LineCtl c, int i) {
+    final q = (int.tryParse(c.qty.text.trim()) ?? 1).clamp(1, 1000000).toInt();
+    final p = int.tryParse(c.price.text.replaceAll(RegExp(r'[^0-9]'), '')) ?? 0;
+    final lineTotal = p * q - c.l.discount;
+    return Card(
+      margin: const EdgeInsets.only(bottom: 10),
+      color: const Color(0xFFF7FAF5),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(10, 8, 4, 10),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Row(children: [
+            CircleAvatar(
+              radius: 13,
+              backgroundColor: AppConfig.green,
+              child: Text('${i + 1}', style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w900)),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: TextField(
+                controller: c.name,
+                textCapitalization: TextCapitalization.sentences,
+                decoration: const InputDecoration(labelText: 'Nom du produit ou du service', isDense: true),
+                onChanged: (_) => setState(() {}),
               ),
-              IconButton(
-                tooltip: 'Unité, remise…',
-                onPressed: () => _lineMore(c),
-                icon: const Icon(Icons.more_vert),
-              ),
-              IconButton(
-                tooltip: 'Supprimer',
-                onPressed: () => setState(() {
-                  _lines.remove(c);
-                  if (_lines.isEmpty) _lines.add(_LineCtl(DocLine(name: '')));
-                }),
-                icon: const Icon(Icons.delete_outline, color: Colors.red),
-              ),
-            ]),
-            const SizedBox(height: 6),
-            Row(children: [
-              IconButton.filledTonal(
-                onPressed: c.l.qty <= 1 ? null : () => setState(() => c.l.qty--),
-                icon: const Icon(Icons.remove),
-              ),
-              SizedBox(
-                width: 44,
-                child: Text('${c.l.qty}',
-                    textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 17)),
-              ),
-              IconButton.filledTonal(
-                onPressed: () => setState(() => c.l.qty++),
-                icon: const Icon(Icons.add),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: TextField(
-                  controller: c.price,
-                  keyboardType: TextInputType.number,
-                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                  decoration: InputDecoration(
-                    labelText: 'Prix unitaire',
-                    suffixText: 'FCFA',
-                    isDense: true,
-                    helperText: c.l.unit == 'unité' && c.l.discount == 0
-                        ? null
-                        : '${c.l.unit}${c.l.discount > 0 ? ' · remise ${fcfa(c.l.discount)}' : ''}',
-                  ),
-                  onChanged: (_) => setState(() {}),
-                ),
-              ),
-            ]),
+            ),
+            PopupMenuButton<String>(
+              tooltip: 'Plus',
+              onSelected: (v) {
+                if (v == 'more') _lineMore(c);
+                if (v == 'del') {
+                  setState(() {
+                    _lines.remove(c);
+                    if (_lines.isEmpty) _lines.add(_LineCtl(DocLine(name: '')));
+                  });
+                }
+              },
+              itemBuilder: (_) => const [
+                PopupMenuItem(value: 'more', child: Text('Unité, remise, référence')),
+                PopupMenuItem(value: 'del', child: Text('Supprimer ce produit')),
+              ],
+            ),
           ]),
-        ),
-      );
+          const SizedBox(height: 8),
+          Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+            // Quantité : on écrit le nombre ou on utilise – / +
+            Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Text('Quantité', style: TextStyle(fontSize: 12, color: Colors.black54)),
+              Row(children: [
+                InkWell(
+                  onTap: () => _qty(c, -1),
+                  child: const Padding(padding: EdgeInsets.all(6), child: Icon(Icons.remove_circle_outline)),
+                ),
+                SizedBox(
+                  width: 54,
+                  child: TextField(
+                    controller: c.qty,
+                    textAlign: TextAlign.center,
+                    keyboardType: TextInputType.number,
+                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                    style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16),
+                    decoration: const InputDecoration(isDense: true),
+                    onChanged: (_) => setState(() {}),
+                  ),
+                ),
+                InkWell(
+                  onTap: () => _qty(c, 1),
+                  child: const Padding(padding: EdgeInsets.all(6), child: Icon(Icons.add_circle_outline)),
+                ),
+              ]),
+            ]),
+            const SizedBox(width: 8),
+            Expanded(
+              child: TextField(
+                controller: c.price,
+                keyboardType: TextInputType.number,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                decoration: InputDecoration(
+                  labelText: c.l.unit == 'unité' ? 'Prix unitaire' : 'Prix par ${c.l.unit}',
+                  suffixText: 'FCFA',
+                  isDense: true,
+                ),
+                onChanged: (_) => setState(() {}),
+              ),
+            ),
+          ]),
+          const SizedBox(height: 6),
+          Text(
+            '$q × ${fcfa(p)}${c.l.discount > 0 ? ' − remise ${fcfa(c.l.discount)}' : ''} = ${fcfa(lineTotal < 0 ? 0 : lineTotal)}',
+            textAlign: TextAlign.right,
+            style: const TextStyle(fontWeight: FontWeight.w900, color: AppConfig.green),
+          ),
+        ]),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -462,20 +514,41 @@ class _DocFormScreenState extends State<DocFormScreen> {
                 TextButton.icon(
                     onPressed: _pickCustomer, icon: const Icon(Icons.person_search), label: const Text('Chercher')),
               ]),
-              _f(_name, 'Nom et prénom'),
-              _f(_phone, 'Téléphone', kb: TextInputType.phone),
-              if (_more) ...[
-                _f(_company, 'Entreprise'),
+              SegmentedButton<bool>(
+                segments: const [
+                  ButtonSegment(value: false, icon: Icon(Icons.person_rounded), label: Text('Particulier')),
+                  ButtonSegment(value: true, icon: Icon(Icons.business_rounded), label: Text('Entreprise')),
+                ],
+                selected: {_company0},
+                onSelectionChanged: (v) => setState(() => _company0 = v.first),
+              ),
+              const SizedBox(height: 10),
+              if (_company0) ...[
+                _f(_company, 'Nom de l\'entreprise *'),
+                _f(_name, 'Personne à contacter'),
+                _f(_phone, 'Téléphone *', kb: TextInputType.phone),
                 _f(_address, 'Adresse'),
+                Row(children: [
+                  Expanded(child: _f(_nif, 'NIF', kb: TextInputType.text)),
+                  const SizedBox(width: 8),
+                  Expanded(child: _f(_rccm, 'RCCM', kb: TextInputType.text)),
+                ]),
                 _f(_email, 'E-mail', kb: TextInputType.emailAddress),
-              ] else
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: TextButton(
-                    onPressed: () => setState(() => _more = true),
-                    child: const Text('+ Entreprise, adresse, e-mail'),
+              ] else ...[
+                _f(_name, 'Nom et prénom *'),
+                _f(_phone, 'Téléphone *', kb: TextInputType.phone),
+                if (_more) ...[
+                  _f(_address, 'Adresse'),
+                  _f(_email, 'E-mail', kb: TextInputType.emailAddress),
+                ] else
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton(
+                      onPressed: () => setState(() => _more = true),
+                      child: const Text('+ Adresse, e-mail'),
+                    ),
                   ),
-                ),
+              ],
             ]),
           ),
         ),
@@ -484,19 +557,20 @@ class _DocFormScreenState extends State<DocFormScreen> {
           child: Padding(
             padding: const EdgeInsets.all(12),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              const Text('2. Ce que vous facturez', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
+              Text('2. Produits et services (${_clean.length})',
+                  style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
               const SizedBox(height: 8),
               for (var i = 0; i < _lines.length; i++) _lineRow(_lines[i], i),
               Wrap(spacing: 8, runSpacing: 8, children: [
                 FilledButton.tonalIcon(
                   onPressed: _fromCatalog,
                   icon: const Icon(Icons.storefront_rounded),
-                  label: const Text('Choisir un article'),
+                  label: const Text('Choisir dans le catalogue'),
                 ),
                 OutlinedButton.icon(
                   onPressed: () => setState(() => _lines.add(_LineCtl(DocLine(name: '')))),
                   icon: const Icon(Icons.add),
-                  label: const Text('Ligne libre'),
+                  label: const Text('Ajouter un produit'),
                 ),
               ]),
             ]),
@@ -908,6 +982,8 @@ class _DocDetailScreenState extends State<DocDetailScreen> {
                       if (d.customer.company.isNotEmpty) Text(d.customer.company),
                       Text(d.customer.phone),
                       if (d.customer.address.isNotEmpty) Text(d.customer.address),
+                      if (d.customer.nif.isNotEmpty) Text('NIF : ${d.customer.nif}'),
+                      if (d.customer.rccm.isNotEmpty) Text('RCCM : ${d.customer.rccm}'),
                       const Divider(),
                       for (final l in d.lines)
                         SumRow('${l.qty} ${l.unit} × ${l.name}', fcfa(l.total)),

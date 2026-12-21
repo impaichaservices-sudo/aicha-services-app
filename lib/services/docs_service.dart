@@ -87,6 +87,9 @@ class Docs {
       if (customer.address.isNotEmpty) 'address': customer.address,
       if (customer.company.isNotEmpty) 'company': customer.company,
       if (customer.email.isNotEmpty) 'email': customer.email,
+      if (customer.type.isNotEmpty) 'type': customer.type,
+      if (customer.nif.isNotEmpty) 'nif': customer.nif,
+      if (customer.rccm.isNotEmpty) 'rccm': customer.rccm,
     });
     Commerce.log(b, s, shopId, kind == 'quote' ? 'creation_devis' : 'creation_facture', kind,
         ref.id, dev, {'numero': number});
@@ -99,7 +102,13 @@ class Docs {
     final dev = await Commerce.deviceId();
     final b = Commerce.batch();
     b.update(col(d.kind).doc(d.id), _content(c, lines, discount, taxRate, dueDate, notes));
-    Commerce.upsertCustomer(b, d.shopId, c.name, c.phone);
+    Commerce.upsertCustomer(b, d.shopId, c.name, c.phone, {
+      if (c.company.isNotEmpty) 'company': c.company,
+      if (c.address.isNotEmpty) 'address': c.address,
+      if (c.type.isNotEmpty) 'type': c.type,
+      if (c.nif.isNotEmpty) 'nif': c.nif,
+      if (c.rccm.isNotEmpty) 'rccm': c.rccm,
+    });
     Commerce.log(b, s, d.shopId, 'modification_${d.kind}', d.kind, d.id, dev, {'numero': d.number});
     Commerce.commit(b);
   }

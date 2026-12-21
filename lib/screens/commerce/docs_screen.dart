@@ -18,10 +18,42 @@ String _kindTitle(String kind, {bool plural = false}) =>
     kind == 'quote' ? (plural ? 'Devis' : 'Devis') : (plural ? 'Factures' : 'Facture');
 
 /// Liste des devis ou des factures.
+/// Devis et factures sur un seul écran (deux onglets).
+class DocsHubScreen extends StatelessWidget {
+  final String shopId;
+  final int initialTab;
+  const DocsHubScreen({super.key, required this.shopId, this.initialTab = 0});
+
+  @override
+  Widget build(BuildContext context) => DefaultTabController(
+        length: 2,
+        initialIndex: initialTab,
+        child: Scaffold(
+          appBar: AppBar(
+            title: const Text('Devis et factures'),
+            bottom: const TabBar(
+              labelColor: Colors.white,
+              unselectedLabelColor: Colors.white60,
+              indicatorColor: Color(0xFF36BE19),
+              tabs: [
+                Tab(icon: Icon(Icons.request_quote_rounded), text: 'Devis'),
+                Tab(icon: Icon(Icons.receipt_long_rounded), text: 'Factures'),
+              ],
+            ),
+          ),
+          body: TabBarView(children: [
+            DocsScreen(shopId: shopId, kind: 'quote', embedded: true),
+            DocsScreen(shopId: shopId, kind: 'invoice', embedded: true),
+          ]),
+        ),
+      );
+}
+
 class DocsScreen extends StatefulWidget {
   final String shopId;
   final String kind; // quote | invoice
-  const DocsScreen({super.key, required this.shopId, required this.kind});
+  final bool embedded; // dans les onglets « Devis et factures » (sans barre de titre)
+  const DocsScreen({super.key, required this.shopId, required this.kind, this.embedded = false});
 
   @override
   State<DocsScreen> createState() => _DocsScreenState();
@@ -39,8 +71,9 @@ class _DocsScreenState extends State<DocsScreen> {
     final isInv = widget.kind == 'invoice';
     final statuses = isInv ? invoiceStatus : quoteStatus;
     return Scaffold(
-      appBar: AppBar(title: Text(_kindTitle(widget.kind, plural: true))),
+      appBar: widget.embedded ? null : AppBar(title: Text(_kindTitle(widget.kind, plural: true))),
       floatingActionButton: FloatingActionButton.extended(
+        heroTag: 'doc_${widget.kind}',
         onPressed: () => Navigator.of(context).push(MaterialPageRoute(
             builder: (_) => DocFormScreen(shopId: widget.shopId, kind: widget.kind))),
         icon: const Icon(Icons.add),

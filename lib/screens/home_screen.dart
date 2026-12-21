@@ -23,7 +23,7 @@ import 'admin/admin_conversations_screen.dart';
 import 'admin/admin_orders_screen.dart';
 import 'team/team_screen.dart';
 import 'admin/admin_screen.dart';
-import 'agent_home_screen.dart';
+import 'staff/staff_home_screen.dart';
 import 'catalog_screen.dart';
 import 'conversations_screen.dart';
 import 'orders_screen.dart';
@@ -119,10 +119,10 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget _staffTabs(Session session) {
     final me = session.me;
     final shopId = session.managedShopId;
-    // Agent : accueil très simple (gros boutons). Responsable / Super Admin : tableau de bord.
-    final simple = session.isStaff && !session.isSuper && !(session.staff?.isManager ?? false);
+    // Même accueil pour toute l'équipe : « Aujourd'hui », recherche, bouton « Nouveau »,
+    // fonctions rangées par section (chacun ne voit que ce qui lui est autorisé).
     final pages = <Widget>[
-      simple ? AgentHomeScreen(onGoTo: _goTo) : const AdminScreen(),
+      StaffHomeScreen(onGoTo: _goTo),
       AdminConversationsScreen(me: me, shopId: shopId),
       AdminOrdersScreen(me: me, shopId: shopId),
       const TeamScreen(),

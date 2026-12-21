@@ -21,6 +21,10 @@ const _adminFilters = {
   'a_traiter': 'À traiter',
   'miennes': 'Mes commandes',
   'nouvelles': 'Nouvelles',
+  'retard': 'En retard',
+  'aujourdhui': 'À livrer aujourd\'hui',
+  'directes': 'Directes (boutique, tél., WhatsApp)',
+  'application': 'Depuis l\'application',
   'confirmees': 'Confirmées',
   'en_cours': 'En cours',
   'pretes': 'Prêtes',
@@ -40,6 +44,14 @@ bool _match(ShopOrder o, String f, [String me = '']) {
       return o.status == 'nouvelle' || o.status == 'recue' || o.status == 'rdv';
     case 'confirmees':
       return o.status == 'confirmee';
+    case 'retard':
+      return o.late;
+    case 'aujourdhui':
+      return o.dueToday && !o.isClosed;
+    case 'directes':
+      return o.isDirect && o.status != 'annulee';
+    case 'application':
+      return !o.isDirect && o.status != 'annulee';
     case 'en_cours':
       return const ['attente', 'attente_production', 'en_cours', 'termine', 'production', 'controle',
         'conception', 'maquette_envoyee', 'attente_validation', 'modif', 'maquette_validee', 'affectee']

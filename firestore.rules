@@ -180,7 +180,8 @@ service cloud.firestore {
           && resource.data.get('source', 'app') != 'app'
           && onlyChanges(['status', 'updatedAt', 'handledBy', 'handledByName', 'statusTimes',
                           'dueDate', 'dueTime', 'appointmentAt', 'appointmentNote',
-                          'assignedTo', 'assignedName', 'attachments', 'adminNote'])
+                          'assignedTo', 'assignedName', 'assignedAt', 'assignNote',
+                          'attachments', 'adminNote', 'paid'])
           && request.resource.data.status in
                ['recue', 'rdv', 'confirmee', 'affectee', 'conception', 'maquette_envoyee',
                 'attente_validation', 'modif', 'maquette_validee', 'production', 'controle',
@@ -188,11 +189,19 @@ service cloud.firestore {
         ||
         // Super Admin ou équipe autorisée : statut, prix final, message
         ((isSuper() || canIn(resource.data.get('shopId', 'main'), 'status')
-                    || canIn(resource.data.get('shopId', 'main'), 'quotes'))
+                    || canIn(resource.data.get('shopId', 'main'), 'quotes')
+                    || canIn(resource.data.get('shopId', 'main'), 'directOrders'))
           && onlyChanges(['status', 'quotedTotal', 'adminNote', 'updatedAt',
-                          'handledBy', 'handledByName', 'statusTimes', 'dueDate', 'proof'])
+                          'handledBy', 'handledByName', 'statusTimes', 'dueDate', 'proof',
+                          'assignedTo', 'assignedName', 'assignedAt', 'assignNote',
+                          'attachments', 'paid'])
           && request.resource.data.status in
-               ['nouvelle', 'confirmee', 'en_cours', 'prete', 'livree', 'annulee'])
+               ['nouvelle', 'confirmee', 'attente', 'attente_production', 'en_cours',
+                'termine', 'prete', 'livree', 'annulee'])
+        ||
+        // Encaissement : le total payé affiché sur la commande
+        (canIn(resource.data.get('shopId', 'main'), 'payments')
+          && onlyChanges(['paid', 'updatedAt']))
         ||
         // Le client peut annuler une commande pas encore traitée
         (resource.data.buyerId == me()

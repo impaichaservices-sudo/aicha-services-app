@@ -15,29 +15,35 @@ import '../../services/notify_service.dart';
 import '../chat_screen.dart';
 import '../../widgets/order_tracking.dart';
 import '../direct/direct_order_panel.dart';
+import '../orders/order_work_panel.dart';
 
 const _adminFilters = {
   'a_traiter': 'À traiter',
+  'miennes': 'Mes commandes',
   'nouvelles': 'Nouvelles',
   'confirmees': 'Confirmées',
   'en_cours': 'En cours',
   'pretes': 'Prêtes',
   'devis': 'Devis à faire',
-  'terminees': 'Terminées',
+  'terminees': 'Livrées / retirées',
   'annulees': 'Annulées',
   'toutes': 'Toutes',
 };
 
-bool _match(ShopOrder o, String f) {
+bool _match(ShopOrder o, String f, [String me = '']) {
   switch (f) {
     case 'a_traiter':
       return !o.isClosed;
+    case 'miennes':
+      return o.assignedTo == me && me.isNotEmpty;
     case 'nouvelles':
-      return o.status == 'nouvelle';
+      return o.status == 'nouvelle' || o.status == 'recue' || o.status == 'rdv';
     case 'confirmees':
       return o.status == 'confirmee';
     case 'en_cours':
-      return o.status == 'en_cours';
+      return const ['attente', 'attente_production', 'en_cours', 'termine', 'production', 'controle',
+        'conception', 'maquette_envoyee', 'attente_validation', 'modif', 'maquette_validee', 'affectee']
+          .contains(o.status);
     case 'annulees':
       return o.status == 'annulee';
     case 'pretes':
@@ -71,7 +77,7 @@ class _AdminOrdersScreenState extends State<AdminOrdersScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Commandes')),
+      appBar: AppBar(title: const Text('Commandes clients')),
       body: Column(children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
@@ -141,7 +147,7 @@ class _AdminOrdersScreenState extends State<AdminOrdersScreen> {
               }
               final list = snap.data!.where((o) {
                 if (_shop.isNotEmpty && o.shopId != _shop) return false;
-                if (!_match(o, _filter)) return false;
+                if (!_match(o, _filter, widget.me.uid)) return false;
                 if (_query.isEmpty) return true;
                 return o.displayNumber.toLowerCase().contains(_query) ||
                     o.buyerName.toLowerCase().contains(_query) ||
@@ -177,20 +183,6 @@ class AdminOrderDetailScreen extends StatelessWidget {
   final String orderId;
   final AppUser me;
   const AdminOrderDetailScreen({super.key, required this.orderId, required this.me});
-
-  Future<void> _setStatus(BuildContext context, ShopOrder o, String s) async {
-    try {
-      await Db.setOrderStatus(o, s,
-          senderId: me.uid,
-          senderName: sessionOf(context, listen: false).teamName(o.shopId),
-          agentName: me.name);
-    } catch (e) {
-      if (context.mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(friendlyError(e))));
-      }
-    }
-  }
 
   Future<void> _setQuote(BuildContext context, ShopOrder o) async {
     final amount = TextEditingController(
@@ -317,7 +309,7 @@ class AdminOrderDetailScreen extends StatelessWidget {
                             Text(o.isDelivery
                                 ? '📍 Livraison : ${o.address}, ${o.city}'
                                 : '🏪 Retrait en boutique'),
-                            if (o.deliveryInfo.isNotEmpty) Text('ℹ️ ${o.deliveryInfo}'),
+                            if (o.deliveryInfo.isNotEmpty) Text('ℹ️ Instructions : ${o.deliveryInfo}'),
                             Text('🗓 ${shortDate(o.createdAt)}',
                                 style: const TextStyle(color: Colors.black54)),
                             const SizedBox(height: 12),
@@ -328,7 +320,7 @@ class AdminOrderDetailScreen extends StatelessWidget {
                               FilledButton.icon(
                                 onPressed: () => _chat(context, o),
                                 icon: const Icon(Icons.chat_bubble_rounded),
-                                label: const Text('Discussion'),
+                                label: Text('Discussion #${o.displayNumber}'),
                               ),
                               if (o.buyerId.isNotEmpty)
                               FilledButton.tonalIcon(
@@ -366,98 +358,32 @@ class AdminOrderDetailScreen extends StatelessWidget {
                       DirectOrderPanel(order: o, me: me),
                       const SizedBox(height: 12),
                     ],
-                    if (!o.isDirect && !o.isClosed && session.can('status'))
-                      Card(
-                        child: Padding(
-                          padding: const EdgeInsets.all(16),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Text('Changer le statut',
-                                  style: TextStyle(
-                                      fontWeight: FontWeight.w800, fontSize: 15)),
-                              const Text(
-                                  'Le client est prévenu dans la discussion de la commande.',
-                                  style: TextStyle(color: Colors.black54, fontSize: 12.5)),
-                              const SizedBox(height: 10),
-                              Wrap(spacing: 8, runSpacing: 8, children: [
-                                for (final s in [
-                                  'confirmee',
-                                  'en_cours',
-                                  'prete',
-                                  'livree',
-                                  'annulee'
-                                ])
-                                  if (s != o.status)
-                                    ActionChip(
-                                      avatar: Icon(Icons.circle,
-                                          size: 12, color: statusColor(s)),
-                                      label: Text(orderStatusLabels[s]!),
-                                      onPressed: () => _setStatus(context, o, s),
-                                    ),
-                              ]),
-                            ],
-                          ),
-                        ),
-                      ),
-                    if (!o.isDirect) ...[
-                      const SizedBox(height: 12),
-                      StaffTrackingCard(
-                          order: o, me: me, senderName: session.teamName(o.shopId)),
-                      const SizedBox(height: 12),
-                      PriceCheck(order: o),
-                    ],
-                    Card(
-                      child: Padding(
-                        padding: const EdgeInsets.all(16),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Text('Articles',
-                                style: TextStyle(
-                                    fontWeight: FontWeight.w800, fontSize: 15)),
-                            const SizedBox(height: 8),
-                            for (final i in o.items) ...[
-                              Row(children: [
-                                Expanded(
-                                    child: Text('${i.qty} × ${i.name}',
-                                        style: const TextStyle(
-                                            fontWeight: FontWeight.w600))),
-                                Text(i.onQuote ? 'sur devis' : fcfa(i.price * i.qty)),
-                              ]),
-                              if (i.note.isNotEmpty)
-                                Text('📝 ${i.note}',
-                                    style: const TextStyle(color: Colors.black54)),
-                              const SizedBox(height: 6),
-                            ],
-                            const Divider(),
-                            Text('Sous-total : ${fcfa(o.subtotal)}'),
-                            if (o.deliveryFee > 0)
-                              Text('Livraison : ${fcfa(o.deliveryFee)}'),
-                            Text(
-                              o.amountDue == null
-                                  ? 'Total : devis à préparer'
-                                  : 'Total : ${fcfa(o.amountDue!)}',
-                              style: const TextStyle(
-                                  fontWeight: FontWeight.w800, fontSize: 16),
-                            ),
-                            if (o.adminNote.isNotEmpty) Text('💬 ${o.adminNote}'),
-                            if (!o.isClosed &&
+                    if (!o.isDirect)
+                      OrderWorkPanel(
+                        order: o,
+                        me: me,
+                        priceAction: !o.isClosed &&
                                 session.can('quotes') &&
-                                (o.quoteNeeded || o.quotedTotal != null)) ...[
-                              const SizedBox(height: 10),
-                              FilledButton.icon(
+                                (o.quoteNeeded || o.quotedTotal != null)
+                            ? FilledButton.tonalIcon(
                                 onPressed: () => _setQuote(context, o),
                                 icon: const Icon(Icons.request_quote),
                                 label: Text(o.quotedTotal == null
                                     ? 'Fixer le prix final'
                                     : 'Modifier le prix final'),
-                              ),
-                            ],
-                          ],
-                        ),
+                              )
+                            : null,
                       ),
-                    ),
+                    if (!o.isDirect) ...[
+                      const Text('Maquette (BAT) et vérification du prix',
+                          style: TextStyle(fontWeight: FontWeight.w900, fontSize: 15)),
+                      const SizedBox(height: 6),
+                      StaffTrackingCard(
+                          order: o, me: me, senderName: session.teamName(o.shopId)),
+                      const SizedBox(height: 12),
+                      PriceCheck(order: o),
+                      const SizedBox(height: 12),
+                    ],
                   ],
                 ),
         );

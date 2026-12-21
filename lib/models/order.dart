@@ -5,11 +5,31 @@ import 'direct_order.dart';
 /// Étapes du suivi, dans l'ordre (hors « annulée »).
 const orderSteps = ['nouvelle', 'confirmee', 'en_cours', 'prete', 'livree'];
 
+/// Suivi de production complet d'une commande client (application).
+const appOrderSteps = [
+  'nouvelle', 'confirmee', 'attente', 'attente_production', 'en_cours', 'termine', 'prete', 'livree'
+];
+
+/// Phase (0 à 4) de la barre de progression courte, pour tous les statuts.
+int orderPhase(String status) {
+  const m = {
+    'nouvelle': 0, 'recue': 0, 'rdv': 0,
+    'confirmee': 1, 'attente': 1, 'attente_production': 1, 'affectee': 1, 'conception': 1,
+    'maquette_envoyee': 1, 'attente_validation': 1, 'modif': 1, 'maquette_validee': 1,
+    'en_cours': 2, 'termine': 2, 'production': 2, 'controle': 2,
+    'prete': 3, 'livree': 4,
+  };
+  return m[status] ?? 0;
+}
+
 const orderStatusLabels = {
   'nouvelle': 'Nouvelle',
   'confirmee': 'Confirmée',
-  'en_cours': 'En préparation',
-  'prete': 'Prête',
+  'attente': 'En attente de paiement / validation',
+  'attente_production': 'En attente de production',
+  'en_cours': 'En cours de réalisation',
+  'termine': 'Travail terminé',
+  'prete': 'Prête à retirer / livrer',
   'livree': 'Livrée / retirée',
   'annulee': 'Annulée',
   // Commandes directes
@@ -28,7 +48,10 @@ const orderStatusLabels = {
 /// Message envoyé automatiquement au client quand le statut change.
 const orderStatusMessages = {
   'confirmee': 'Votre commande est confirmée. Nous la préparons.',
-  'en_cours': 'Votre commande est en cours de préparation.',
+  'attente': 'Votre commande attend votre paiement ou votre validation avant de continuer.',
+  'attente_production': 'Votre commande est confirmée et attend son tour en production.',
+  'en_cours': 'Votre commande est en cours de réalisation.',
+  'termine': 'Le travail est terminé, nous préparons la remise.',
   'prete': 'Votre commande est prête !',
   'livree': 'Votre commande a été livrée / retirée. Merci de votre confiance ! '
       'Donnez-nous votre avis : ouvrez la commande et touchez « Donner mon avis ».',
@@ -58,6 +81,8 @@ class OrderItem {
   final String fileUrl;
   final String fileName;
   final String note;
+  final String imageUrl; // photo du produit / service
+  final Map<String, String> options; // couleur, taille, dimensions, texte…
 
   const OrderItem({
     required this.itemId,
@@ -69,9 +94,12 @@ class OrderItem {
     this.fileUrl = '',
     this.fileName = '',
     this.note = '',
+    this.imageUrl = '',
+    this.options = const {},
   });
 
   bool get onQuote => price <= 0;
+  int get lineTotal => onQuote ? 0 : price * qty;
 
   Map<String, dynamic> toMap() => {
         'itemId': itemId,
@@ -83,6 +111,8 @@ class OrderItem {
         'fileUrl': fileUrl,
         'fileName': fileName,
         'note': note,
+        if (imageUrl.isNotEmpty) 'imageUrl': imageUrl,
+        if (options.isNotEmpty) 'options': options,
       };
 
   factory OrderItem.fromMap(Map<String, dynamic> m) => OrderItem(
@@ -95,8 +125,22 @@ class OrderItem {
         fileUrl: (m['fileUrl'] ?? '') as String,
         fileName: (m['fileName'] ?? '') as String,
         note: (m['note'] ?? '') as String,
+        imageUrl: (m['imageUrl'] ?? '') as String,
+        options: {
+          for (final e in ((m['options'] as Map?) ?? const {}).entries)
+            if ('${e.value}'.trim().isNotEmpty) '${e.key}': '${e.value}'
+        },
       );
 }
+
+/// Options que le client peut préciser sur un article.
+const itemOptionLabels = {
+  'dimensions': 'Dimensions',
+  'couleur': 'Couleur',
+  'taille': 'Taille',
+  'texte': 'Texte de personnalisation',
+  'autres': 'Autres caractéristiques',
+};
 
 /// Maquette (BAT) envoyée au client pour validation avant impression.
 class OrderProof {
@@ -175,6 +219,9 @@ class ShopOrder {
   final String createdByName;
   final String notes;
   final List<Map<String, String>> attachments; // {url, name}
+  final int paid; // total encaissé (avances + soldes)
+  final DateTime? assignedAt;
+  final String assignNote; // instructions internes à l'agent
 
   const ShopOrder({
     this.id = '',
@@ -217,13 +264,24 @@ class ShopOrder {
     this.createdByName = '',
     this.notes = '',
     this.attachments = const [],
+    this.paid = 0,
+    this.assignedAt,
+    this.assignNote = '',
   });
+
+  /// Reste à payer (null tant que le prix n'est pas fixé).
+  int? get remaining {
+    final d = amountDue;
+    if (d == null) return null;
+    final r = d - paid;
+    return r < 0 ? 0 : r;
+  }
 
   bool get isDirect => source != 'app';
 
   /// Étapes du suivi pour cette commande.
   List<String> get steps => !isDirect
-      ? orderSteps
+      ? appOrderSteps
       : (requiresProof ? directStepsWithProof : directStepsNoProof);
 
   /// Date et heure prévues de livraison.
@@ -259,6 +317,8 @@ class ShopOrder {
     if (status == 'modif') return 'conception';
     final i = st.indexOf(status);
     if (i < 0 || i >= st.length - 1) return '';
+    // « En attente de paiement / validation » seulement si nécessaire : on la choisit à part.
+    if (st[i + 1] == 'attente') return 'attente_production';
     return st[i + 1];
   }
 
@@ -369,6 +429,9 @@ class ShopOrder {
           for (final a in d['attachments'] as List)
             if (a is Map) {'url': '${a['url'] ?? ''}', 'name': '${a['name'] ?? ''}'},
       ],
+      paid: (d['paid'] as num?)?.toInt() ?? 0,
+      assignedAt: d['assignedAt'] is Timestamp ? (d['assignedAt'] as Timestamp).toDate() : null,
+      assignNote: '${d['assignNote'] ?? ''}',
     );
   }
 }

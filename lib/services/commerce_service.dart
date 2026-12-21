@@ -689,6 +689,15 @@ class Commerce {
     _log(b, s, shopId, 'paiement', targetType, targetId, dev,
         {'numero': targetNumber, 'montant': amount, 'moyen': method});
     _commit(b);
+    if (targetType == 'order') {
+      // Total payé affiché sur la commande (à part : le paiement n'est jamais bloqué).
+      final up = _fs.collection('orders').doc(targetId).update({
+        'paid': FieldValue.increment(amount),
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+      SyncStatus.trackWrite(up);
+      up.catchError((_) {});
+    }
   }
 
   // ---------- Rapports (par période) ----------

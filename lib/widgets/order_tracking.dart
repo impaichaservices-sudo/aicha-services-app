@@ -20,7 +20,10 @@ const _stepIcons = {
   'controle': Icons.fact_check_rounded,
   'nouvelle': Icons.receipt_long_rounded,
   'confirmee': Icons.thumb_up_alt_rounded,
+  'attente': Icons.hourglass_top_rounded,
+  'attente_production': Icons.pending_actions_rounded,
   'en_cours': Icons.print_rounded,
+  'termine': Icons.task_alt_rounded,
   'prete': Icons.inventory_2_rounded,
   'livree': Icons.check_circle_rounded,
 };
@@ -28,7 +31,10 @@ const _stepIcons = {
 const _stepHelp = {
   'nouvelle': 'Nous avons reçu votre commande.',
   'confirmee': 'La boutique a confirmé votre commande.',
-  'en_cours': 'Conception et impression en cours.',
+  'attente': 'En attente de votre paiement ou de votre validation, si nécessaire.',
+  'attente_production': 'Confirmée, elle attend son tour en production.',
+  'en_cours': 'Réalisation en cours (conception, impression…).',
+  'termine': 'Travail terminé, contrôle et emballage.',
   'prete': 'Votre commande vous attend.',
   'livree': 'Livrée ou retirée. Merci !',
 };

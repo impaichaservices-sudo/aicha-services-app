@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart';
 
+import '../services/db.dart';
+
 import '../models/catalog_item.dart';
 
 class CartLine {
@@ -9,6 +11,7 @@ class CartLine {
   final String fileUrl;
   final String fileName;
   final String note;
+  final Map<String, String> options;
 
   CartLine({
     required this.key,
@@ -17,10 +20,11 @@ class CartLine {
     this.fileUrl = '',
     this.fileName = '',
     this.note = '',
+    this.options = const {},
   });
 
   int get subtotal => item.onQuote ? 0 : item.price * qty;
-  bool get isPlain => fileUrl.isEmpty && note.isEmpty;
+  bool get isPlain => fileUrl.isEmpty && note.isEmpty && options.isEmpty;
 }
 
 class Cart extends ChangeNotifier {
@@ -50,9 +54,18 @@ class Cart extends ChangeNotifier {
     return m;
   }
 
+  /// Numéro de la future commande, choisi d'avance : les fichiers joints
+  /// aux articles sont rangés directement dans la commande.
+  String? _orderId;
+  String get orderId => _orderId ??= Db.newOrderId();
+
   void add(CatalogItem item,
-      {int qty = 1, String fileUrl = '', String fileName = '', String note = ''}) {
-    final plain = fileUrl.isEmpty && note.isEmpty;
+      {int qty = 1,
+      String fileUrl = '',
+      String fileName = '',
+      String note = '',
+      Map<String, String> options = const {}}) {
+    final plain = fileUrl.isEmpty && note.isEmpty && options.isEmpty;
     if (plain) {
       for (final l in _lines) {
         if (l.item.id == item.id && l.isPlain) {
@@ -69,6 +82,7 @@ class Cart extends ChangeNotifier {
       fileUrl: fileUrl,
       fileName: fileName,
       note: note,
+      options: options,
     ));
     notifyListeners();
   }
@@ -91,6 +105,7 @@ class Cart extends ChangeNotifier {
 
   void clear() {
     _lines.clear();
+    _orderId = null;
     notifyListeners();
   }
 }

@@ -5,6 +5,7 @@ import '../models/app_user.dart';
 import '../models/order.dart';
 import '../services/auth_service.dart';
 import '../services/db.dart';
+import '../services/notify_service.dart';
 import '../services/session.dart';
 import '../services/call_service.dart';
 import '../utils.dart';
@@ -74,7 +75,15 @@ class OrderDetailScreen extends StatelessWidget {
         ],
       ),
     );
-    if (ok == true) await Db.cancelOrder(o.id);
+    if (ok == true) {
+      await Db.cancelOrder(o.id);
+      NotifyService.toStaff(
+        shopId: o.shopId,
+        title: 'Commande annulée par le client : ${o.displayNumber}',
+        body: o.buyerName,
+        data: {'type': 'order', 'orderId': o.id},
+      );
+    }
   }
 
   /// Remet les articles de cette commande dans le panier.
@@ -93,7 +102,7 @@ class OrderDetailScreen extends StatelessWidget {
         missing++;
         continue;
       }
-      cart.add(item, qty: i.qty, note: i.note);
+      cart.add(item, qty: i.qty, note: i.note, options: i.options);
       added++;
     }
     if (added == 0) {

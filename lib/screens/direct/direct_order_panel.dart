@@ -7,7 +7,6 @@ import '../../models/commerce.dart';
 import '../../models/direct_order.dart';
 import '../../models/order.dart';
 import '../../models/staff.dart';
-import '../../services/commerce_service.dart';
 import '../../services/db.dart';
 import '../../services/direct_order_service.dart';
 import '../../services/file_service.dart';
@@ -15,6 +14,7 @@ import '../../services/session.dart';
 import '../../utils.dart';
 import '../../widgets/order_tracking.dart';
 import '../commerce/commerce_widgets.dart';
+import '../orders/order_work_panel.dart';
 
 String _dmy(DateTime d) =>
     '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year}';
@@ -187,18 +187,7 @@ class _DirectOrderPanelState extends State<DirectOrderPanel> {
     );
     final v = int.tryParse(c.text.replaceAll(RegExp(r'[^0-9]'), '')) ?? 0;
     if (ok != true || v <= 0) return;
-    await _run(
-        () => Commerce.recordPayment(
-              s: s,
-              shopId: o.shopId,
-              customerId: o.customerId,
-              targetType: 'order',
-              targetId: o.id,
-              targetNumber: o.displayNumber,
-              amount: v,
-              method: method,
-            ),
-        '${fcfa(v)} encaissé.');
+    await _run(() => DirectOrders.pay(s, o, v, method), '${fcfa(v)} encaissé.');
   }
 
   Future<void> _addFile(Session s) => _run(() async {
@@ -358,6 +347,13 @@ class _DirectOrderPanelState extends State<DirectOrderPanel> {
                   : null);
         },
       ),
+      OrderDocButtons(order: o),
+      OutlinedButton.icon(
+        onPressed: () => openWorkOrder(context, o, files: orderFiles(o)),
+        icon: const Icon(Icons.assignment_rounded),
+        label: const Text('Générer le bon de travail'),
+      ),
+      const SizedBox(height: 8),
       OutlinedButton.icon(
         onPressed: () => _whatsapp(s),
         icon: const Icon(Icons.chat_rounded),

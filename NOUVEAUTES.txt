@@ -1,3 +1,5 @@
+- Devis et factures simplifiés : un seul écran, lignes modifiables directement, choix dans le catalogue, et un bouton qui crée le document et ouvre le PDF ; « Faire un devis / une facture » depuis une commande
+- Commandes clients : fiche complète pour l'équipe (articles avec photo et options, fichiers, finances, paiement, suivi de production en 9 statuts, affectation, notes internes, historique, bon de travail PDF)
 - Mesurer sans mètre : avec la caméra (point à point) sur les téléphones compatibles, ou par photo avec une feuille A4 sur tous les appareils
 - Commandes directes : une commande refusée par le serveur n'est plus perdue (bouton Réessayer)
 - Commandes directes (boutique, téléphone, WhatsApp, rendez-vous) : formulaire complet

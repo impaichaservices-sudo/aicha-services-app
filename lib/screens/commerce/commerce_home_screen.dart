@@ -76,6 +76,31 @@ class _CommerceHomeScreenState extends State<CommerceHomeScreen> {
     await Commerce.openSession(s, _shopId, f);
   }
 
+  Future<void> _quick(BuildContext context) async {
+    final kind = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (c) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          ListTile(
+            leading: const Icon(Icons.request_quote_rounded, color: Color(0xFFEF6C00), size: 32),
+            title: const Text('Devis', style: TextStyle(fontWeight: FontWeight.w800)),
+            subtitle: const Text('Proposition de prix pour le client'),
+            onTap: () => Navigator.pop(c, 'quote'),
+          ),
+          ListTile(
+            leading: const Icon(Icons.receipt_long_rounded, color: Color(0xFF1565C0), size: 32),
+            title: const Text('Facture', style: TextStyle(fontWeight: FontWeight.w800)),
+            subtitle: const Text('Document final à payer'),
+            onTap: () => Navigator.pop(c, 'invoice'),
+          ),
+          const SizedBox(height: 12),
+        ]),
+      ),
+    );
+    if (kind != null) _push(DocFormScreen(shopId: _shopId, kind: kind));
+  }
+
   void _push(Widget w) => Navigator.of(context).push(MaterialPageRoute(builder: (_) => w));
 
   Widget _tile(IconData icon, String title, String sub, VoidCallback onTap,
@@ -312,6 +337,11 @@ class _CommerceHomeScreenState extends State<CommerceHomeScreen> {
               'Prix au m², conception, transport, types de travaux',
               () => _push(PrintPricingScreen(shopId: _shopId)),
               color: const Color(0xFF00897B)),
+        if (s.can('docs'))
+          _tile(Icons.note_add_rounded, 'Faire un devis ou une facture',
+              'En 1 minute : client, lignes, et le PDF est prêt à envoyer',
+              () => _quick(context),
+              color: const Color(0xFFF57C00)),
         if (s.can('docs'))
           _tile(Icons.request_quote_rounded, 'Devis', 'Créer, envoyer, transformer en facture',
               () => _push(DocsScreen(shopId: _shopId, kind: 'quote')),

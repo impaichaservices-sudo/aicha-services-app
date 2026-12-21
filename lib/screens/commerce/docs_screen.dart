@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../config.dart';
+import '../../models/catalog_item.dart';
 import '../../models/commerce.dart';
+import '../../services/db.dart';
 import '../../services/commerce_service.dart';
 import '../../services/docs_service.dart';
 import '../../services/pdf_service.dart';
@@ -133,31 +135,59 @@ class _DocsScreenState extends State<DocsScreen> {
   }
 }
 
-/// Création / modification d'un brouillon.
+/// Création simple d'un devis ou d'une facture (ou modification d'un brouillon).
+/// Un seul écran : client, lignes, total, puis un bouton qui crée et ouvre le PDF.
 class DocFormScreen extends StatefulWidget {
   final String shopId;
   final String kind;
   final BizDoc? doc;
-  const DocFormScreen({super.key, required this.shopId, required this.kind, this.doc});
+  // Pré-remplissage (depuis une commande, un client…)
+  final Customer? customer;
+  final List<DocLine>? lines;
+  final String notes;
+  const DocFormScreen({
+    super.key,
+    required this.shopId,
+    required this.kind,
+    this.doc,
+    this.customer,
+    this.lines,
+    this.notes = '',
+  });
 
   @override
   State<DocFormScreen> createState() => _DocFormScreenState();
 }
 
+class _LineCtl {
+  final DocLine l;
+  final TextEditingController name;
+  final TextEditingController price;
+  _LineCtl(this.l)
+      : name = TextEditingController(text: l.name),
+        price = TextEditingController(text: l.price == 0 ? '' : '${l.price}');
+}
+
 class _DocFormScreenState extends State<DocFormScreen> {
   late final BizDoc? _d = widget.doc;
-  late final _name = TextEditingController(text: _d?.customer.name ?? '');
-  late final _phone = TextEditingController(text: _d?.customer.phone ?? '');
-  late final _company = TextEditingController(text: _d?.customer.company ?? '');
-  late final _address = TextEditingController(text: _d?.customer.address ?? '');
-  late final _email = TextEditingController(text: _d?.customer.email ?? '');
+  late final Customer? _c0 = _d?.customer ?? widget.customer;
+  late final _name = TextEditingController(text: _c0?.name ?? '');
+  late final _phone = TextEditingController(text: _c0?.phone ?? '');
+  late final _company = TextEditingController(text: _c0?.company ?? '');
+  late final _address = TextEditingController(text: _c0?.address ?? '');
+  late final _email = TextEditingController(text: _c0?.email ?? '');
   late final _discount = TextEditingController(text: _d == null || _d!.discount == 0 ? '' : '${_d!.discount}');
   late final _tax = TextEditingController(text: _d == null || _d!.taxRate == 0 ? '' : '${_d!.taxRate}');
-  late final _notes = TextEditingController(text: _d?.notes ?? '');
-  late final List<DocLine> _lines = [for (final l in _d?.lines ?? const <DocLine>[]) l.copy()];
+  late final _notes = TextEditingController(text: _d?.notes ?? widget.notes);
+  late final List<_LineCtl> _lines = [
+    for (final l in _d?.lines ?? widget.lines ?? const <DocLine>[]) _LineCtl(l.copy())
+  ];
+  late bool _more = (_c0?.company.isNotEmpty ?? false) || (_c0?.address.isNotEmpty ?? false);
+
   @override
   void initState() {
     super.initState();
+    if (_lines.isEmpty) _lines.add(_LineCtl(DocLine(name: '')));
     if (_d == null) {
       Docs.settings(widget.shopId).then((st) {
         if (mounted && _notes.text.isEmpty && st.conditions.isNotEmpty) {
@@ -172,7 +202,19 @@ class _DocFormScreenState extends State<DocFormScreen> {
   bool _busy = false;
 
   int _n(TextEditingController c) => int.tryParse(c.text.trim()) ?? 0;
-  DocTotals get _totals => DocTotals.of(_lines, _n(_discount), _n(_tax));
+
+  List<DocLine> get _clean {
+    final out = <DocLine>[];
+    for (final c in _lines) {
+      c.l
+        ..name = c.name.text.trim()
+        ..price = int.tryParse(c.price.text.replaceAll(RegExp(r'[^0-9]'), '')) ?? 0;
+      if (c.l.name.isNotEmpty) out.add(c.l);
+    }
+    return out;
+  }
+
+  DocTotals get _totals => DocTotals.of(_clean, _n(_discount), _n(_tax));
 
   Future<void> _pickCustomer() async {
     final c = await showModalBottomSheet<Customer>(
@@ -190,113 +232,133 @@ class _DocFormScreenState extends State<DocFormScreen> {
     });
   }
 
-  Future<void> _addProduct() async {
-    final p = await showModalBottomSheet<Product>(
+  Future<void> _fromCatalog() async {
+    final l = await showModalBottomSheet<DocLine>(
       context: context,
       isScrollControlled: true,
-      builder: (_) => _ProductPicker(shopId: widget.shopId),
+      builder: (_) => _ArticlePicker(shopId: widget.shopId),
     );
-    if (p == null) return;
-    setState(() => _lines.add(DocLine(
-        ref: p.ref, name: p.name, unit: p.unit, price: p.sellPrice, productId: p.id)));
-  }
-
-  Future<void> _editLine([DocLine? line]) async {
-    final l = line ?? DocLine(name: '');
-    final name = TextEditingController(text: l.name);
-    final ref = TextEditingController(text: l.ref);
-    final qty = TextEditingController(text: '${l.qty}');
-    final unit = TextEditingController(text: l.unit);
-    final price = TextEditingController(text: l.price == 0 ? '' : '${l.price}');
-    final disc = TextEditingController(text: l.discount == 0 ? '' : '${l.discount}');
-    final digits = [FilteringTextInputFormatter.digitsOnly];
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (c) => AlertDialog(
-        title: Text(line == null ? 'Nouvelle ligne' : 'Modifier la ligne'),
-        content: SingleChildScrollView(
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            TextField(controller: name, textCapitalization: TextCapitalization.sentences,
-                decoration: const InputDecoration(labelText: 'Désignation')),
-            TextField(controller: ref, decoration: const InputDecoration(labelText: 'Référence')),
-            Row(children: [
-              Expanded(child: TextField(controller: qty, keyboardType: TextInputType.number,
-                  inputFormatters: digits, decoration: const InputDecoration(labelText: 'Quantité'))),
-              const SizedBox(width: 8),
-              Expanded(child: TextField(controller: unit, decoration: const InputDecoration(labelText: 'Unité'))),
-            ]),
-            TextField(controller: price, keyboardType: TextInputType.number, inputFormatters: digits,
-                decoration: const InputDecoration(labelText: 'Prix unitaire', suffixText: 'FCFA')),
-            TextField(controller: disc, keyboardType: TextInputType.number, inputFormatters: digits,
-                decoration: const InputDecoration(labelText: 'Remise sur la ligne', suffixText: 'FCFA')),
-          ]),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Annuler')),
-          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('OK')),
-        ],
-      ),
-    );
-    if (ok != true || name.text.trim().isEmpty) return;
+    if (l == null) return;
     setState(() {
-      l
-        ..name = name.text.trim()
-        ..ref = ref.text.trim()
-        ..qty = (int.tryParse(qty.text.trim()) ?? 1).clamp(1, 1000000).toInt()
-        ..unit = unit.text.trim().isEmpty ? 'unité' : unit.text.trim()
-        ..price = int.tryParse(price.text.trim()) ?? 0
-        ..discount = int.tryParse(disc.text.trim()) ?? 0;
-      if (line == null) _lines.add(l);
+      // remplace la première ligne vide s'il y en a une
+      final empty = _lines.indexWhere((c) => c.name.text.trim().isEmpty);
+      if (empty >= 0) _lines.removeAt(empty);
+      _lines.add(_LineCtl(l));
     });
   }
 
-  Future<void> _save() async {
-    if (_name.text.trim().isEmpty || _phone.text.trim().isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Nom et téléphone du client obligatoires.')));
-      return;
+  Future<void> _lineMore(_LineCtl c) async {
+    final unit = TextEditingController(text: c.l.unit);
+    final disc = TextEditingController(text: c.l.discount == 0 ? '' : '${c.l.discount}');
+    final ref = TextEditingController(text: c.l.ref);
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (d) => AlertDialog(
+        title: const Text('Détails de la ligne'),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          TextField(controller: unit, decoration: const InputDecoration(labelText: 'Unité (m², pièce, page…)')),
+          TextField(
+              controller: disc,
+              keyboardType: TextInputType.number,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              decoration: const InputDecoration(labelText: 'Remise sur la ligne', suffixText: 'FCFA')),
+          TextField(controller: ref, decoration: const InputDecoration(labelText: 'Référence (facultatif)')),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('Annuler')),
+          FilledButton(onPressed: () => Navigator.pop(d, true), child: const Text('OK')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    setState(() {
+      c.l
+        ..unit = unit.text.trim().isEmpty ? 'unité' : unit.text.trim()
+        ..discount = int.tryParse(disc.text.trim()) ?? 0
+        ..ref = ref.text.trim();
+    });
+  }
+
+  Customer get _customer => Customer(
+        id: '',
+        shopId: widget.shopId,
+        name: _name.text.trim(),
+        phone: _phone.text.trim(),
+        company: _company.text.trim(),
+        address: _address.text.trim(),
+        email: _email.text.trim(),
+      );
+
+  bool _check() {
+    String? err;
+    if (_name.text.trim().isEmpty) {
+      err = 'Écrivez le nom du client.';
+    } else if (_phone.text.trim().isEmpty) {
+      err = 'Écrivez le téléphone du client.';
+    } else if (_clean.isEmpty) {
+      err = 'Écrivez au moins une ligne (désignation et prix).';
+    } else if (_clean.any((l) => l.price <= 0)) {
+      err = 'Une ligne n\'a pas de prix.';
     }
-    if (_lines.isEmpty) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('Ajoutez au moins une ligne.')));
-      return;
+    if (err != null) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(err)));
+    return err == null;
+  }
+
+  /// [finish] : devis → PDF ; facture → validée puis PDF.
+  Future<void> _save({required bool finish}) async {
+    if (!_check()) return;
+    final isInv = widget.kind == 'invoice';
+    if (finish && isInv) {
+      final ok = await confirm(context, 'Créer la facture ?',
+          'Total : ${fcfa(_totals.total)}.\nUne fois créée, la facture ne peut plus être modifiée '
+              '(on peut l\'annuler et la refaire).');
+      if (!ok || !mounted) return;
     }
     final s = sessionOf(context, listen: false);
-    final c = Customer(
-      id: '',
-      shopId: widget.shopId,
-      name: _name.text.trim(),
-      phone: _phone.text.trim(),
-      company: _company.text.trim(),
-      address: _address.text.trim(),
-      email: _email.text.trim(),
-    );
+    final nav = Navigator.of(context);
+    final messenger = ScaffoldMessenger.of(context);
     setState(() => _busy = true);
     try {
+      String id;
       if (_d == null) {
-        final id = await Docs.create(
+        id = await Docs.create(
           s: s,
           shopId: widget.shopId,
           kind: widget.kind,
-          customer: c,
-          lines: _lines,
+          customer: _customer,
+          lines: _clean,
           discount: _n(_discount),
           taxRate: _n(_tax),
           dueDate: _date,
           notes: _notes.text.trim(),
         );
-        if (!mounted) return;
-        Navigator.of(context).pushReplacement(MaterialPageRoute(
-            builder: (_) => DocDetailScreen(kind: widget.kind, id: id)));
       } else {
-        await Docs.updateDraft(s, _d!, c, _lines, _n(_discount), _n(_tax), _date, _notes.text.trim());
-        if (mounted) Navigator.of(context).pop();
+        id = _d!.id;
+        await Docs.updateDraft(s, _d!, _customer, _clean, _n(_discount), _n(_tax), _date, _notes.text.trim());
       }
+      if (finish) {
+        var d = await Docs.stream(widget.kind, id)
+            .firstWhere((x) => x != null)
+            .timeout(const Duration(seconds: 8));
+        if (isInv && d != null && d.isDraft) {
+          await Docs.setStatus(s, d, 'validee');
+          d = await Docs.stream(widget.kind, id)
+              .firstWhere((x) => x != null && !x.isDraft)
+              .timeout(const Duration(seconds: 8), onTimeout: () => d);
+        }
+        if (d != null) {
+          final st = await Docs.settings(d.shopId);
+          final bytes = await PdfService.doc(d, s.shopById(d.shopId), paid: 0, st: st);
+          await PdfService.open(bytes, d.number);
+        }
+      }
+      if (!mounted) return;
+      nav.pushReplacement(MaterialPageRoute(builder: (_) => DocDetailScreen(kind: widget.kind, id: id)));
     } catch (e) {
       if (!mounted) return;
       setState(() => _busy = false);
       final t = '$e';
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      messenger.showSnackBar(SnackBar(
           content: Text(t.contains('Timeout') || t.contains('unavailable')
               ? 'Premier document sur ce téléphone : connectez-vous une fois à internet.'
               : friendlyError(e))));
@@ -313,66 +375,151 @@ class _DocFormScreenState extends State<DocFormScreen> {
         ),
       );
 
+  Widget _lineRow(_LineCtl c, int i) => Card(
+        margin: const EdgeInsets.only(bottom: 8),
+        color: const Color(0xFFF7FAF5),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(10, 6, 4, 8),
+          child: Column(children: [
+            Row(children: [
+              Expanded(
+                child: TextField(
+                  controller: c.name,
+                  textCapitalization: TextCapitalization.sentences,
+                  decoration: InputDecoration(labelText: 'Ligne ${i + 1} : désignation', isDense: true),
+                  onChanged: (_) => setState(() {}),
+                ),
+              ),
+              IconButton(
+                tooltip: 'Unité, remise…',
+                onPressed: () => _lineMore(c),
+                icon: const Icon(Icons.more_vert),
+              ),
+              IconButton(
+                tooltip: 'Supprimer',
+                onPressed: () => setState(() {
+                  _lines.remove(c);
+                  if (_lines.isEmpty) _lines.add(_LineCtl(DocLine(name: '')));
+                }),
+                icon: const Icon(Icons.delete_outline, color: Colors.red),
+              ),
+            ]),
+            const SizedBox(height: 6),
+            Row(children: [
+              IconButton.filledTonal(
+                onPressed: c.l.qty <= 1 ? null : () => setState(() => c.l.qty--),
+                icon: const Icon(Icons.remove),
+              ),
+              SizedBox(
+                width: 44,
+                child: Text('${c.l.qty}',
+                    textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 17)),
+              ),
+              IconButton.filledTonal(
+                onPressed: () => setState(() => c.l.qty++),
+                icon: const Icon(Icons.add),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: TextField(
+                  controller: c.price,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  decoration: InputDecoration(
+                    labelText: 'Prix unitaire',
+                    suffixText: 'FCFA',
+                    isDense: true,
+                    helperText: c.l.unit == 'unité' && c.l.discount == 0
+                        ? null
+                        : '${c.l.unit}${c.l.discount > 0 ? ' · remise ${fcfa(c.l.discount)}' : ''}',
+                  ),
+                  onChanged: (_) => setState(() {}),
+                ),
+              ),
+            ]),
+          ]),
+        ),
+      );
+
   @override
   Widget build(BuildContext context) {
     final t = _totals;
     final isQuote = widget.kind == 'quote';
     return Scaffold(
-      appBar: AppBar(title: Text('${_d == null ? 'Nouveau' : 'Modifier'} ${isQuote ? 'devis' : 'facture'}')),
+      appBar: AppBar(
+          title: Text(_d == null
+              ? (isQuote ? 'Nouveau devis' : 'Nouvelle facture')
+              : (isQuote ? 'Modifier le devis' : 'Modifier la facture'))),
       body: ListView(padding: const EdgeInsets.all(12), children: [
+        // 1. Client
         Card(
           child: Padding(
             padding: const EdgeInsets.all(12),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               Row(children: [
-                const Expanded(child: Text('Client', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16))),
+                const Expanded(
+                    child: Text('1. Client', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16))),
                 TextButton.icon(
-                    onPressed: _pickCustomer,
-                    icon: const Icon(Icons.person_search),
-                    label: const Text('Client existant')),
+                    onPressed: _pickCustomer, icon: const Icon(Icons.person_search), label: const Text('Chercher')),
               ]),
               _f(_name, 'Nom et prénom'),
               _f(_phone, 'Téléphone', kb: TextInputType.phone),
-              _f(_company, 'Entreprise'),
-              _f(_address, 'Adresse'),
-              _f(_email, 'E-mail', kb: TextInputType.emailAddress),
+              if (_more) ...[
+                _f(_company, 'Entreprise'),
+                _f(_address, 'Adresse'),
+                _f(_email, 'E-mail', kb: TextInputType.emailAddress),
+              ] else
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton(
+                    onPressed: () => setState(() => _more = true),
+                    child: const Text('+ Entreprise, adresse, e-mail'),
+                  ),
+                ),
             ]),
           ),
         ),
+        // 2. Lignes
         Card(
           child: Padding(
             padding: const EdgeInsets.all(12),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              const Text('Articles', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
-              for (final l in _lines)
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(l.name, style: const TextStyle(fontWeight: FontWeight.w700)),
-                  subtitle: Text('${l.qty} ${l.unit} × ${fcfa(l.price)}'
-                      '${l.discount > 0 ? ' − ${fcfa(l.discount)}' : ''} = ${fcfa(l.total)}'),
-                  onTap: () => _editLine(l),
-                  trailing: IconButton(
-                    icon: const Icon(Icons.delete_outline, color: Colors.red),
-                    onPressed: () => setState(() => _lines.remove(l)),
-                  ),
+              const Text('2. Ce que vous facturez', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
+              const SizedBox(height: 8),
+              for (var i = 0; i < _lines.length; i++) _lineRow(_lines[i], i),
+              Wrap(spacing: 8, runSpacing: 8, children: [
+                FilledButton.tonalIcon(
+                  onPressed: _fromCatalog,
+                  icon: const Icon(Icons.storefront_rounded),
+                  label: const Text('Choisir un article'),
                 ),
-              Wrap(spacing: 8, children: [
                 OutlinedButton.icon(
-                    onPressed: _addProduct,
-                    icon: const Icon(Icons.inventory_2_outlined),
-                    label: const Text('Produit')),
-                OutlinedButton.icon(
-                    onPressed: () => _editLine(),
-                    icon: const Icon(Icons.edit_note),
-                    label: const Text('Ligne libre')),
+                  onPressed: () => setState(() => _lines.add(_LineCtl(DocLine(name: '')))),
+                  icon: const Icon(Icons.add),
+                  label: const Text('Ligne libre'),
+                ),
               ]),
             ]),
           ),
         ),
+        // 3. Total
         Card(
+          color: const Color(0xFFEAF6E5),
           child: Padding(
             padding: const EdgeInsets.all(12),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              SumRow('Sous-total', fcfa(t.subtotal)),
+              if (t.discount > 0) SumRow('Remise', '-${fcfa(t.discount)}'),
+              if (t.tax > 0) SumRow('Taxe', fcfa(t.tax)),
+              SumRow('TOTAL', fcfa(t.total), bold: true),
+            ]),
+          ),
+        ),
+        Card(
+          child: ExpansionTile(
+            title: const Text('Options : remise, taxe, date, conditions'),
+            childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+            children: [
               Row(children: [
                 Expanded(
                   child: TextField(
@@ -416,21 +563,102 @@ class _DocFormScreenState extends State<DocFormScreen> {
                 textCapitalization: TextCapitalization.sentences,
                 decoration: const InputDecoration(labelText: 'Conditions / remarques'),
               ),
-              const SizedBox(height: 10),
-              SumRow('Sous-total', fcfa(t.subtotal)),
-              if (t.discount > 0) SumRow('Remise', '-${fcfa(t.discount)}'),
-              if (t.tax > 0) SumRow('Taxe', fcfa(t.tax)),
-              SumRow('TOTAL', fcfa(t.total), bold: true),
-            ]),
+            ],
           ),
         ),
         const SizedBox(height: 8),
-        FilledButton(
-          style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
-          onPressed: _busy ? null : _save,
-          child: const Text('Enregistrer le brouillon'),
+        FilledButton.icon(
+          style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(56)),
+          onPressed: _busy ? null : () => _save(finish: true),
+          icon: const Icon(Icons.picture_as_pdf_rounded),
+          label: Text(_busy
+              ? 'Préparation…'
+              : (isQuote ? 'CRÉER LE DEVIS ET LE PDF' : 'CRÉER LA FACTURE ET LE PDF')),
+        ),
+        const SizedBox(height: 8),
+        TextButton(
+          onPressed: _busy ? null : () => _save(finish: false),
+          child: const Text('Garder en brouillon (finir plus tard)'),
         ),
         const SizedBox(height: 30),
+      ]),
+    );
+  }
+}
+
+/// Choisir une ligne dans le catalogue (services) ou dans les produits en stock.
+class _ArticlePicker extends StatefulWidget {
+  final String shopId;
+  const _ArticlePicker({required this.shopId});
+
+  @override
+  State<_ArticlePicker> createState() => _ArticlePickerState();
+}
+
+class _ArticlePickerState extends State<_ArticlePicker> {
+  late final Stream<List<CatalogItem>> _cat = Db.catalogItems();
+  late final Stream<List<Product>> _prod = Commerce.productsOf(widget.shopId);
+  String _q = '';
+  bool _stock = false;
+
+  bool _hit(String a, [String b = '']) => _q.isEmpty || a.toLowerCase().contains(_q) || b.toLowerCase().contains(_q);
+
+  @override
+  Widget build(BuildContext context) {
+    return DraggableScrollableSheet(
+      expand: false,
+      initialChildSize: 0.85,
+      builder: (_, scroll) => Column(children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 12, 12, 6),
+          child: TextField(
+            autofocus: true,
+            decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'Rechercher'),
+            onChanged: (v) => setState(() => _q = v.trim().toLowerCase()),
+          ),
+        ),
+        SegmentedButton<bool>(
+          segments: const [
+            ButtonSegment(value: false, label: Text('Services / catalogue')),
+            ButtonSegment(value: true, label: Text('Produits en stock')),
+          ],
+          selected: {_stock},
+          onSelectionChanged: (v) => setState(() => _stock = v.first),
+        ),
+        Expanded(
+          child: _stock
+              ? StreamBuilder<List<Product>>(
+                  stream: _prod,
+                  builder: (context, snap) => ListView(controller: scroll, children: [
+                    for (final p in (snap.data ?? const <Product>[]).where((p) => p.active && _hit(p.name, p.ref)))
+                      ListTile(
+                        title: Text(p.name),
+                        subtitle: Text(p.ref),
+                        trailing: Text(fcfa(p.sellPrice)),
+                        onTap: () => Navigator.pop(
+                            context, DocLine(ref: p.ref, name: p.name, unit: p.unit, price: p.sellPrice, productId: p.id)),
+                      ),
+                  ]),
+                )
+              : StreamBuilder<List<CatalogItem>>(
+                  stream: _cat,
+                  builder: (context, snap) => ListView(controller: scroll, children: [
+                    for (final i in (snap.data ?? const <CatalogItem>[])
+                        .where((i) => (i.shopId.isEmpty || i.shopId == widget.shopId) && _hit(i.name)))
+                      ListTile(
+                        title: Text(i.name),
+                        subtitle: i.unit.isEmpty ? null : Text(i.unit),
+                        trailing: Text(i.price > 0 ? fcfa(i.price) : 'sur devis'),
+                        onTap: () => Navigator.pop(
+                            context,
+                            DocLine(
+                                name: i.name,
+                                unit: i.unit.isEmpty ? 'unité' : i.unit.replaceFirst(RegExp(r"^(l'|la |le |par )"), ''),
+                                price: i.price)),
+                      ),
+                  ]),
+                ),
+        ),
       ]),
     );
   }
@@ -475,56 +703,6 @@ class _CustomerPickerState extends State<_CustomerPicker> {
                     title: Text(c.name),
                     subtitle: Text(c.phone),
                     onTap: () => Navigator.pop(context, c),
-                  ),
-              ]);
-            },
-          ),
-        ),
-      ]),
-    );
-  }
-}
-
-class _ProductPicker extends StatefulWidget {
-  final String shopId;
-  const _ProductPicker({required this.shopId});
-
-  @override
-  State<_ProductPicker> createState() => _ProductPickerState();
-}
-
-class _ProductPickerState extends State<_ProductPicker> {
-  late final Stream<List<Product>> _s = Commerce.productsOf(widget.shopId);
-  String _q = '';
-
-  @override
-  Widget build(BuildContext context) {
-    return DraggableScrollableSheet(
-      expand: false,
-      initialChildSize: 0.8,
-      builder: (_, scroll) => Column(children: [
-        Padding(
-          padding: const EdgeInsets.all(12),
-          child: TextField(
-            autofocus: true,
-            decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'Rechercher un produit'),
-            onChanged: (v) => setState(() => _q = v.trim().toLowerCase()),
-          ),
-        ),
-        Expanded(
-          child: StreamBuilder<List<Product>>(
-            stream: _s,
-            builder: (context, snap) {
-              final list = (snap.data ?? const <Product>[])
-                  .where((p) => p.active && (_q.isEmpty || p.name.toLowerCase().contains(_q) || p.ref.toLowerCase().contains(_q)))
-                  .toList();
-              return ListView(controller: scroll, children: [
-                for (final p in list)
-                  ListTile(
-                    title: Text(p.name),
-                    subtitle: Text(p.ref),
-                    trailing: Text(fcfa(p.sellPrice)),
-                    onTap: () => Navigator.pop(context, p),
                   ),
               ]);
             },

@@ -114,6 +114,8 @@ const eventLabels = {
   'paiement': 'Paiement',
   'modification': 'Commande modifiée',
   'fichier': 'Fichier ajouté',
+  'note': 'Note interne',
+  'bon_travail': 'Bon de travail généré',
 };
 
 /// Commandes directes : création hors connexion, affectation, étapes, historique.
@@ -330,11 +332,13 @@ class DirectOrders {
       _keepFailed(x.id, x.shopId, x.number, x.draft, remove: true);
 
   /// Affecte un agent ; il reçoit une notification.
-  static Future<void> assign(Session s, ShopOrder o, StaffMember m) async {
+  static Future<void> assign(Session s, ShopOrder o, StaffMember m, {String note = ''}) async {
     final b = Commerce.batch();
     b.update(Db.orders.doc(o.id), {
       'assignedTo': m.uid,
       'assignedName': m.name,
+      'assignedAt': FieldValue.serverTimestamp(),
+      'assignNote': note,
       if (o.steps.contains('affectee') &&
           o.steps.indexOf(o.status) < o.steps.indexOf('affectee')) ...{
         'status': 'affectee',
@@ -342,13 +346,15 @@ class DirectOrders {
       },
       'updatedAt': FieldValue.serverTimestamp(),
     });
-    _event(b, s, o.id, 'affectation', oldValue: o.assignedName, newValue: m.name);
+    _event(b, s, o.id, 'affectation',
+        oldValue: o.assignedName, newValue: note.isEmpty ? m.name : '${m.name} — $note');
     Commerce.commit(b);
     NotifyService.toUser(
       uid: m.uid,
       kind: 'orders',
       title: 'Nouveau travail : ${o.displayNumber}',
-      body: '${o.buyerName} • ${categoryLabel(o.category)}',
+      body: '${o.buyerName} • ${o.isDirect ? categoryLabel(o.category) : o.itemsSummary}'
+          '${note.isEmpty ? '' : ' — $note'}',
       data: {'type': 'order', 'orderId': o.id},
     );
   }
@@ -367,6 +373,38 @@ class DirectOrders {
         oldValue: orderStatusLabels[o.status] ?? o.status,
         newValue: orderStatusLabels[status] ?? status);
     Commerce.commit(b);
+    if (status == 'annulee') {
+      NotifyService.toStaff(
+        shopId: o.shopId,
+        title: 'Commande annulée : ${o.displayNumber}',
+        body: '${o.buyerName} • par ${s.me.name}',
+        data: {'type': 'order', 'orderId': o.id},
+      );
+    }
+    if (!o.isDirect) {
+      // Commande de l'application : message dans la discussion + notification au client.
+      final msg = orderStatusMessages[status];
+      if (msg != null && o.buyerId.isNotEmpty) {
+        Db.sendMessage(
+          conversationId: Db.orderConversationId(o.id),
+          createIfMissing: Db.orderConversationData(o),
+          senderId: s.uid,
+          senderRole: 'shop',
+          senderName: s.teamName(o.shopId),
+          text: 'Commande ${o.displayNumber} : $msg',
+          type: 'system',
+          notify: false,
+        ).catchError((_) {});
+        NotifyService.toUser(
+          uid: o.buyerId,
+          kind: 'orders',
+          title: 'AÏCHA SERVICES',
+          body: 'Votre commande #${o.displayNumber} : $msg',
+          data: {'type': 'order', 'orderId': o.id},
+        );
+      }
+      return;
+    }
     if (o.buyerId.isNotEmpty && directStatusMessages[status] != null) {
       NotifyService.toUser(
         uid: o.buyerId,
@@ -376,6 +414,43 @@ class DirectOrders {
         data: {'type': 'order', 'orderId': o.id},
       );
     }
+  }
+
+  /// Note interne de l'équipe (jamais visible par le client).
+  static Future<void> addNote(Session s, ShopOrder o, String text) async {
+    final b = Commerce.batch();
+    _event(b, s, o.id, 'note', newValue: text);
+    Commerce.commit(b);
+  }
+
+  /// Trace dans l'historique (ex. bon de travail généré).
+  static Future<void> trace(Session s, ShopOrder o, String action, String value) async {
+    final b = Commerce.batch();
+    _event(b, s, o.id, action, newValue: value);
+    Commerce.commit(b);
+  }
+
+  /// Encaisse une avance ou un solde (système central des paiements + historique).
+  static Future<void> pay(Session s, ShopOrder o, int amount, String method) async {
+    await Commerce.recordPayment(
+      s: s,
+      shopId: o.shopId,
+      customerId: o.customerId,
+      targetType: 'order',
+      targetId: o.id,
+      targetNumber: o.displayNumber,
+      amount: amount,
+      method: method,
+    );
+    final b = Commerce.batch();
+    _event(b, s, o.id, 'paiement', newValue: '${fcfaPlain(amount)} (${directPayMethods[method] ?? method})');
+    Commerce.commit(b);
+    NotifyService.toStaff(
+      shopId: o.shopId,
+      title: 'Paiement reçu : ${o.displayNumber}',
+      body: '${fcfaPlain(amount)} • ${o.buyerName} • ${s.me.name}',
+      data: {'type': 'order', 'orderId': o.id},
+    );
   }
 
   /// Date / heure de livraison et rendez-vous.

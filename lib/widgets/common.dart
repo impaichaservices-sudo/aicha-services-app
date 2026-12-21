@@ -63,8 +63,16 @@ Color statusColor(String status) {
       return const Color(0xFF1565C0);
     case 'confirmee':
       return const Color(0xFF6A1B9A);
+    case 'attente':
+      return const Color(0xFFF9A825);
+    case 'attente_production':
+      return const Color(0xFF00838F);
     case 'en_cours':
+    case 'production':
       return const Color(0xFFEF6C00);
+    case 'termine':
+    case 'controle':
+      return const Color(0xFF2E7D32);
     case 'prete':
       return AppConfig.green;
     case 'livree':
@@ -87,7 +95,7 @@ class StatusProgress extends StatelessWidget {
       return const Pill('Commande annulée',
           color: Color(0xFFC62828), icon: Icons.cancel_outlined);
     }
-    final current = orderSteps.indexOf(status);
+    final current = orderPhase(status);
     const short = ['Nouvelle', 'Confirmée', 'En cours', 'Prête', 'Livrée'];
     return Row(
       children: [

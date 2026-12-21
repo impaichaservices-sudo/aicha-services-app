@@ -3,6 +3,8 @@ import 'package:provider/provider.dart';
 
 import '../config.dart';
 import '../models/catalog_item.dart';
+import '../models/order.dart';
+import '../services/file_service.dart';
 import '../services/auth_service.dart';
 import '../services/db.dart';
 import '../services/call_service.dart';
@@ -25,6 +27,10 @@ class ItemDetailScreen extends StatefulWidget {
 
 class _ItemDetailScreenState extends State<ItemDetailScreen> {
   final _note = TextEditingController();
+  final _opt = {for (final k in itemOptionLabels.keys) k: TextEditingController()};
+  bool _showOptions = false;
+  String _fileUrl = '', _fileName = '';
+  bool _uploading = false;
   int _qty = 1;
 
   CatalogItem get item => widget.item;
@@ -32,11 +38,52 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
   @override
   void dispose() {
     _note.dispose();
+    for (final c in _opt.values) {
+      c.dispose();
+    }
     super.dispose();
   }
 
+  Future<void> _attach() async {
+    if (!await requireLogin(context, 'Créez un compte ou connectez-vous pour joindre un fichier à votre commande.')) return;
+    if (!mounted) return;
+    final s = sessionOf(context, listen: false);
+    final cart = context.read<Cart>();
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() => _uploading = true);
+    try {
+      final up = await FileService.pickAndUpload(
+        shopId: item.shopId.isEmpty ? (s.clientShopId.isEmpty ? 'main' : s.clientShopId) : item.shopId,
+        conversationId: Db.orderConversationId(cart.orderId),
+      );
+      if (up != null) {
+        setState(() {
+          _fileUrl = up.url;
+          _fileName = up.name;
+        });
+      }
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text('Fichier non envoyé : $e')));
+    } finally {
+      if (mounted) setState(() => _uploading = false);
+    }
+  }
+
   void _add() {
-    context.read<Cart>().add(item, qty: _qty, note: _note.text.trim());
+    if (item.requiresFile && _fileUrl.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('Ce service demande un fichier : touchez « Joindre un fichier ».')));
+      return;
+    }
+    context.read<Cart>().add(item,
+        qty: _qty,
+        note: _note.text.trim(),
+        fileUrl: _fileUrl,
+        fileName: _fileName,
+        options: {
+          for (final e in _opt.entries)
+            if (e.value.text.trim().isNotEmpty) e.key: e.value.text.trim(),
+        });
     final messenger = ScaffoldMessenger.of(context);
     Navigator.of(context).pop();
     messenger.showSnackBar(SnackBar(
@@ -223,18 +270,56 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
                           : 'Couleur, taille, texte, noms, modèle, autres instructions…',
                     ),
                   ),
-                  if (item.acceptsFile) ...[
-                    const SizedBox(height: 12),
-                    const Row(children: [
-                      Icon(Icons.attach_file, size: 18, color: Colors.black54),
-                      SizedBox(width: 6),
-                      Expanded(
-                        child: Text(
-                          'Vous pourrez envoyer votre fichier (logo, photo, PDF…) dans la discussion de votre commande.',
-                          style: TextStyle(color: Colors.black54, fontSize: 13),
+                  if (!item.isTraining) ...[
+                    const SizedBox(height: 8),
+                    if (!_showOptions)
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: TextButton.icon(
+                          onPressed: () => setState(() => _showOptions = true),
+                          icon: const Icon(Icons.tune),
+                          label: const Text('Préciser : dimensions, couleur, taille, texte…'),
                         ),
+                      )
+                    else
+                      for (final e in itemOptionLabels.entries)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 8),
+                          child: TextField(
+                            controller: _opt[e.key],
+                            maxLines: e.key == 'texte' || e.key == 'autres' ? 3 : 1,
+                            minLines: 1,
+                            decoration: InputDecoration(
+                              labelText: e.value,
+                              hintText: e.key == 'dimensions' ? 'ex. 200 × 100 cm' : null,
+                            ),
+                          ),
+                        ),
+                  ],
+                  if (item.acceptsFile || item.requiresFile) ...[
+                    const SizedBox(height: 12),
+                    if (_fileUrl.isNotEmpty)
+                      InputChip(
+                        avatar: const Icon(Icons.insert_drive_file_outlined),
+                        label: Text(_fileName),
+                        onDeleted: () => setState(() {
+                          _fileUrl = '';
+                          _fileName = '';
+                        }),
+                      )
+                    else
+                      OutlinedButton.icon(
+                        onPressed: _uploading ? null : _attach,
+                        icon: _uploading
+                            ? const SizedBox(
+                                width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                            : const Icon(Icons.attach_file),
+                        label: Text(item.requiresFile
+                            ? 'Joindre un fichier (obligatoire) : logo, photo, PDF…'
+                            : 'Joindre un fichier : logo, photo, PDF…'),
                       ),
-                    ]),
+                    const Text('Vous pourrez aussi envoyer d\'autres fichiers dans la discussion de la commande.',
+                        style: TextStyle(color: Colors.black54, fontSize: 12.5)),
                   ],
                   const SizedBox(height: 12),
                   Row(children: [

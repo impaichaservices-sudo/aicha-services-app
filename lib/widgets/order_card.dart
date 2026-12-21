@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../config.dart';
 import '../models/order.dart';
+import '../services/session.dart';
 import '../utils.dart';
 import 'common.dart';
 
@@ -54,6 +55,19 @@ class OrderCard extends StatelessWidget {
                 'Quantité : ${o.itemCount} • ${o.isDelivery ? 'Livraison' : 'Retrait'} • ${shortDate(o.createdAt)}',
                 style: const TextStyle(color: Colors.black54, fontSize: 12.5),
               ),
+              if (adminView) ...[
+                const SizedBox(height: 2),
+                Text(
+                  [
+                    if (o.phone.isNotEmpty) '📞 ${o.phone}',
+                    if (sessionOf(context).shops.length > 1) '🏪 ${sessionOf(context).shopById(o.shopId).name}',
+                    if (o.assignedName.isNotEmpty) '👷 ${o.assignedName}',
+                    if (o.paid > 0) 'Avance ${fcfa(o.paid)}',
+                    if (o.remaining != null && o.paid > 0) 'Reste ${fcfa(o.remaining!)}',
+                  ].join(' • '),
+                  style: const TextStyle(color: Colors.black54, fontSize: 12.5),
+                ),
+              ],
               const SizedBox(height: 10),
               StatusProgress(status: o.status, compact: true),
               const SizedBox(height: 10),

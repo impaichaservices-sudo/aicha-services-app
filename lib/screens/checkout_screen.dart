@@ -72,6 +72,10 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                 unit: l.item.unit,
                 qty: l.qty,
                 note: l.note,
+                fileUrl: l.fileUrl,
+                fileName: l.fileName,
+                imageUrl: l.item.imageUrl,
+                options: l.options,
               ))
           .toList(),
       subtotal: cart.subtotal,
@@ -82,7 +86,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     );
 
     setState(() => _busy = true);
-    final orderId = Db.newOrderId();
+    final orderId = cart.orderId;
     final bookings = Map<String, int>.from(cart.bookings);
     try {
       final id = await Db.createOrder(order,

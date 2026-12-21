@@ -245,6 +245,12 @@ class _AgentHomeScreenState extends State<AgentHomeScreen> {
                   _bigTile(Icons.fact_check_rounded, 'Inventaire', const Color(0xFF37474F),
                       () => _push(InventoryScreen(shopId: _shopId))),
                 if (s.can('docs'))
+                  _bigTile(Icons.note_add_rounded, 'Faire un devis', const Color(0xFFF57C00),
+                      () => _push(DocFormScreen(shopId: _shopId, kind: 'quote'))),
+                if (s.can('docs'))
+                  _bigTile(Icons.post_add_rounded, 'Faire une facture', const Color(0xFF0D47A1),
+                      () => _push(DocFormScreen(shopId: _shopId, kind: 'invoice'))),
+                if (s.can('docs'))
                   _bigTile(Icons.request_quote_rounded, 'Devis', const Color(0xFFEF6C00),
                       () => _push(DocsScreen(shopId: _shopId, kind: 'quote'))),
                 if (s.can('docs'))

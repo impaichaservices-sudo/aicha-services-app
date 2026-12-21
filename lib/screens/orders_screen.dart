@@ -25,7 +25,9 @@ bool orderMatches(ShopOrder o, String filter) {
     case 'confirmees':
       return o.status == 'confirmee';
     case 'en_cours':
-      return o.status == 'en_cours';
+      return const ['attente', 'attente_production', 'en_cours', 'termine', 'production', 'controle',
+        'conception', 'maquette_envoyee', 'attente_validation', 'modif', 'maquette_validee', 'affectee']
+          .contains(o.status);
     case 'pretes':
       return o.status == 'prete';
     case 'terminees':

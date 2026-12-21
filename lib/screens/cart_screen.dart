@@ -74,6 +74,16 @@ class CartScreen extends StatelessWidget {
                                     overflow: TextOverflow.ellipsis,
                                     style: const TextStyle(
                                         color: Colors.black54, fontSize: 13)),
+                              if (l.options.isNotEmpty)
+                                Text(l.options.values.join(' · '),
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                        color: Colors.black54, fontSize: 13)),
+                              if (l.fileName.isNotEmpty)
+                                Text('📎 ${l.fileName}',
+                                    style: const TextStyle(
+                                        color: Colors.black54, fontSize: 13)),
                               const SizedBox(height: 4),
                               Text(
                                   l.item.onQuote ? 'Sur devis' : fcfa(l.subtotal),

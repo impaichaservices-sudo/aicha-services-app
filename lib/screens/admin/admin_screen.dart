@@ -87,7 +87,7 @@ class _AdminScreenState extends State<AdminScreen> {
               .length;
           final nouvelles = orders.where((o) => o.status == 'nouvelle').length;
           final enCours = orders
-              .where((o) => o.status == 'confirmee' || o.status == 'en_cours')
+              .where((o) => o.status == 'confirmee' || orderPhase(o.status) == 1 || orderPhase(o.status) == 2)
               .length;
           final pretes = orders.where((o) => o.status == 'prete').length;
           final devis = orders

@@ -12,6 +12,8 @@ import 'package:pdf/widgets.dart' as pw;
 
 import '../config.dart';
 import '../models/commerce.dart';
+import '../models/direct_order.dart';
+import '../models/order.dart';
 import '../models/print_calc.dart';
 import '../models/shop.dart';
 import '../utils.dart';
@@ -419,6 +421,98 @@ class PdfService {
         if (c.note.isNotEmpty) ...[pw.SizedBox(height: 12), pw.Text(t('Note : ${c.note}'))],
         _footer('Calcul établi avec les tarifs en vigueur au moment du calcul.'),
       ]),
+    ));
+    return p.save();
+  }
+
+  /// Bon de travail pour l'équipe de production (sans les prix, sauf permission).
+  static Future<Uint8List> workOrder(ShopOrder o, Shop shop,
+      {bool prices = false, String shopName = '', List<String> files = const []}) async {
+    final logo = await _logo();
+    final p = pw.Document(title: 'Bon de travail ${o.displayNumber}');
+    pw.Widget box(String title, List<pw.Widget> children) => pw.Container(
+          width: double.infinity,
+          margin: const pw.EdgeInsets.only(top: 10),
+          padding: const pw.EdgeInsets.all(10),
+          decoration: pw.BoxDecoration(
+              border: pw.Border.all(color: _green, width: 0.8),
+              borderRadius: const pw.BorderRadius.all(pw.Radius.circular(6))),
+          child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
+            pw.Text(t(title.toUpperCase()),
+                style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold, color: _green)),
+            pw.SizedBox(height: 4),
+            ...children,
+          ]),
+        );
+    pw.Widget line(String k, String v) => v.trim().isEmpty
+        ? pw.SizedBox()
+        : pw.Padding(
+            padding: const pw.EdgeInsets.symmetric(vertical: 1.5),
+            child: pw.Row(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
+              pw.SizedBox(width: 120, child: pw.Text(t(k), style: const pw.TextStyle(fontSize: 9.5, color: _grey))),
+              pw.Expanded(child: pw.Text(t(v), style: pw.TextStyle(fontSize: 10.5, fontWeight: pw.FontWeight.bold))),
+            ]),
+          );
+    final due = o.due == null
+        ? ''
+        : '${o.due!.day.toString().padLeft(2, '0')}/${o.due!.month.toString().padLeft(2, '0')}/${o.due!.year}'
+            '${o.dueTime.isEmpty ? '' : ' à ${o.dueTime}'}';
+    final instructions = [
+      if (o.deliveryInfo.isNotEmpty) o.deliveryInfo,
+      if (o.notes.isNotEmpty) o.notes,
+      if (o.description.isNotEmpty) o.description,
+    ].join('\n');
+    p.addPage(pw.MultiPage(
+      pageFormat: PdfPageFormat.a4,
+      margin: const pw.EdgeInsets.all(28),
+      build: (_) => [
+        _header(logo, shop, 'Bon de travail', o.displayNumber, [
+          if (o.createdAt != null) 'Commande du ${timeLabel(o.createdAt!)}',
+          if (shopName.isNotEmpty) shopName,
+        ]),
+        box('Client', [
+          line('Nom', o.buyerName),
+          line('Téléphone', o.phone),
+          if (o.company.isNotEmpty) line('Entreprise', o.company),
+          line('Remise', o.isDelivery ? 'Livraison : ${o.address} ${o.city}'.trim() : 'Retrait en boutique'),
+        ]),
+        box('Organisation', [
+          line('Agent responsable', o.assignedName.isEmpty ? 'Non affecté' : o.assignedName),
+          if (o.assignNote.isNotEmpty) line('Instructions internes', o.assignNote),
+          line('Date limite', due.isEmpty ? 'Non renseignée' : due),
+          line('Statut', orderStatusLabels[o.status] ?? o.status),
+        ]),
+        box('Travaux à réaliser', [
+          if (o.isDirect) ...[
+            line('Prestation', categoryLabel(o.category)),
+            line('Quantité', '${o.itemCount}'),
+            for (final e in o.specs.entries) line(specLabels[e.key] ?? e.key, e.value),
+          ],
+          for (final i in o.items.where((i) => !o.isDirect || i.type != 'direct')) ...[
+            pw.SizedBox(height: 4),
+            pw.Text(t('${i.qty} x ${i.name}${prices && !i.onQuote ? '   (${fcfa(i.price)} / ${i.unit.isEmpty ? 'unité' : i.unit} = ${fcfa(i.lineTotal)})' : ''}'),
+                style: pw.TextStyle(fontSize: 11.5, fontWeight: pw.FontWeight.bold)),
+            for (final e in i.options.entries) line(itemOptionLabels[e.key] ?? e.key, e.value),
+            if (i.note.isNotEmpty) line('Précisions du client', i.note),
+            if (i.fileName.isNotEmpty) line('Fichier joint', i.fileName),
+          ],
+        ]),
+        if (instructions.isNotEmpty) box('Instructions du client', [pw.Text(t(instructions), style: const pw.TextStyle(fontSize: 10.5))]),
+        if (files.isNotEmpty)
+          box('Fichiers et références', [for (final f in files) pw.Text(t('- $f'), style: const pw.TextStyle(fontSize: 10))]),
+        if (prices)
+          box('Montants (document interne)', [
+            line('Total', o.amountDue == null ? 'Devis à faire' : fcfa(o.amountDue!)),
+            line('Déjà payé', fcfa(o.paid)),
+            if (o.remaining != null) line('Reste à payer', fcfa(o.remaining!)),
+          ]),
+        pw.SizedBox(height: 24),
+        pw.Row(children: [
+          pw.Expanded(child: pw.Text(t('Réalisé par : ____________________'), style: const pw.TextStyle(fontSize: 10))),
+          pw.Expanded(child: pw.Text(t('Contrôlé par : ____________________'), style: const pw.TextStyle(fontSize: 10))),
+        ]),
+        _footer('Document interne de production - ne pas remettre au client.'),
+      ],
     ));
     return p.save();
   }

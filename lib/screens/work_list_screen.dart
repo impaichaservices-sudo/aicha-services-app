@@ -72,12 +72,7 @@ class _WorkListScreenState extends State<WorkListScreen> {
     final messenger = ScaffoldMessenger.of(context);
     setState(() => _busy.add(o.id));
     try {
-      if (o.isDirect) {
-        await DirectOrders.setStatus(s, o, next);
-      } else {
-        await Db.setOrderStatus(o, next,
-            senderId: widget.me.uid, senderName: s.teamName(o.shopId), agentName: widget.me.name);
-      }
+      await DirectOrders.setStatus(s, o, next); // historique + client prévenu
       messenger.showSnackBar(SnackBar(
           content: Text('${o.displayNumber} : ${orderStatusLabels[next]}'
               '${o.buyerId.isEmpty ? '' : ' — client prévenu dans l\'application.'}')));

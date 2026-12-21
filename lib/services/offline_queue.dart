@@ -42,7 +42,10 @@ Future<QuerySnapshot<Map<String, dynamic>>> readQuery(Query<Map<String, dynamic>
     {Duration wait = const Duration(seconds: 6)}) async {
   try {
     return await q.get().timeout(wait);
-  } catch (_) {
+  } catch (e) {
+    if (e is FirebaseException && e.code == 'permission-denied') {
+      SyncStatus.denied.value = true; // les règles Firebase refusent la lecture
+    }
     return q.get(const GetOptions(source: Source.cache));
   }
 }
@@ -53,6 +56,9 @@ class SyncStatus {
 
   /// true pendant 3 s après la fin d'une synchronisation (« Synchronisé »).
   static final justSynced = ValueNotifier<bool>(false);
+
+  /// true si Firebase a refusé une lecture (règles pas à jour ou mal collées).
+  static final denied = ValueNotifier<bool>(false);
 
   static int _writes = 0;
 

@@ -8,6 +8,7 @@ import '../../services/commerce_service.dart';
 import '../../services/db.dart';
 import '../../services/direct_order_service.dart';
 import '../../services/finance_service.dart';
+import '../../services/offline_queue.dart';
 import '../../services/print_service.dart';
 import '../../services/session.dart';
 import '../../utils.dart';
@@ -277,7 +278,7 @@ class _StaffHomeScreenState extends State<StaffHomeScreen> {
             style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w900)),
         Text('${days[now.weekday - 1]} ${now.day} ${months[now.month - 1]} · $role',
             style: const TextStyle(color: Colors.white70)),
-        if (s.isSuper && s.shops.length > 1)
+        if (s.isSuper && s.shops.isNotEmpty)
           Padding(
             padding: const EdgeInsets.only(top: 8),
             child: SingleChildScrollView(
@@ -514,6 +515,27 @@ class _StaffHomeScreenState extends State<StaffHomeScreen> {
                       ),
                     ),
                     const SizedBox(height: 14),
+                    ValueListenableBuilder<bool>(
+                      valueListenable: SyncStatus.denied,
+                      builder: (context, denied, _) => !denied
+                          ? const SizedBox.shrink()
+                          : Card(
+                              color: const Color(0xFFFFEBEE),
+                              margin: const EdgeInsets.only(bottom: 12),
+                              child: ListTile(
+                                leading: const Icon(Icons.gpp_bad_rounded, color: Color(0xFFC62828), size: 32),
+                                title: const Text('Firebase refuse d\'afficher certaines données',
+                                    style: TextStyle(fontWeight: FontWeight.w900, color: Color(0xFFC62828))),
+                                subtitle: const Text(
+                                    'Vos données ne sont pas perdues. Les règles Firebase ne sont pas à jour : '
+                                    'recollez-les en entier depuis la page « Codes à copier », puis publiez.'),
+                                trailing: IconButton(
+                                  onPressed: () => SyncStatus.denied.value = false,
+                                  icon: const Icon(Icons.close),
+                                ),
+                              ),
+                            ),
+                    ),
                     const FailedDirectOrdersCard(),
                     if (!boss) MyGoalCard(shopId: _shopId),
                     const SizedBox(height: 4),

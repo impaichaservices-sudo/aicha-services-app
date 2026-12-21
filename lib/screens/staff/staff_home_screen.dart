@@ -74,7 +74,17 @@ class _StaffHomeScreenState extends State<StaffHomeScreen> {
   Stream<List<Conversation>>? _convs;
   Stream<List<Product>>? _products;
   Stream<List<Sale>>? _todayShop;
+  Stream<List<Sale>>? _mySales;
+  String _mySalesId = '';
   bool _busy = false;
+
+  Stream<List<Sale>> _salesOf(CashSession c) {
+    if (c.id != _mySalesId || _mySales == null) {
+      _mySalesId = c.id;
+      _mySales = Commerce.salesOfSession(c, mine: true);
+    }
+    return _mySales!;
+  }
 
   bool _isBoss(Session s) => s.isSuper || (s.staff?.isManager ?? false);
   bool _seesShop(Session s) => _isBoss(s) || s.can('reports');
@@ -382,6 +392,15 @@ class _StaffHomeScreenState extends State<StaffHomeScreen> {
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(c == null ? 'Caisse fermée' : (closed ? 'Clôturée' : 'Caisse ouverte'),
                 style: TextStyle(fontWeight: FontWeight.w800, color: c == null || closed ? Colors.black54 : _green)),
+            if (c != null)
+              StreamBuilder<List<Sale>>(
+                stream: _salesOf(c),
+                builder: (context, ss) {
+                  final sum = DaySummary.of(ss.data ?? const <Sale>[]);
+                  return Text('${sum.count} vente(s) · ${fcfa(sum.total)}',
+                      style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 15));
+                },
+              ),
             if (c != null)
               Wrap(spacing: 4, children: [
                 InkWell(

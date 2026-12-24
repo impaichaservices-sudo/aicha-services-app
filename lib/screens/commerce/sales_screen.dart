@@ -94,7 +94,7 @@ class SaleDetailScreen extends StatelessWidget {
         !session.closed &&
         (s.isSuper ||
             (s.staff?.isManager ?? false) ||
-            (v.agentId == s.uid && s.can('sales')));
+            s.can('saleCancel'));
     return Scaffold(
       appBar: AppBar(title: Text(v.number)),
       body: ListView(padding: const EdgeInsets.all(12), children: [

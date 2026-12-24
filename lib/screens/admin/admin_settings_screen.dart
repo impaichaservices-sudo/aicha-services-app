@@ -8,6 +8,7 @@ import '../../models/shop_settings.dart';
 import '../../services/db.dart';
 import '../../services/notify_service.dart';
 import '../../services/offline_queue.dart';
+import 'festive_settings_screen.dart';
 
 /// Super Admin : paramètres généraux + fichiers (Cloudinary) + notifications.
 /// Responsable : réglages de sa boutique.
@@ -167,6 +168,19 @@ class _AdminSettingsScreenState extends State<AdminSettingsScreen> {
                         prefixIcon: Icon(Icons.delivery_dining)),
                   ),
                   if (_global) ...[
+                    _title('Fêtes et décorations'),
+                    Card(
+                      child: ListTile(
+                        leading: const Text('🎉', style: TextStyle(fontSize: 28)),
+                        title: const Text('Vœux de fête pour les clients',
+                            style: TextStyle(fontWeight: FontWeight.w800)),
+                        subtitle: const Text('Noël, Nouvel An, Ramadan, Tabaski, 22 Septembre… '
+                            'messages, dates et aperçu'),
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: () => Navigator.push(context,
+                            MaterialPageRoute(builder: (_) => const FestiveSettingsScreen())),
+                      ),
+                    ),
                     _title('Super Admins de secours'),
                     const BackupAdmins(),
                     _title('Notifications (serveur Cloudflare)'),

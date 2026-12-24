@@ -396,6 +396,17 @@ service cloud.firestore {
     }
 
     // ---------- Notifications dans l'application (cloche) ----------
+    function orderRef(oid) { return /databases/$(database)/documents/orders/$(oid); }
+    function clientNotifOk(d) {
+      return d.get('data', {}) is map && (
+        (d.data.get('orderId', '') is string && d.data.get('orderId', '') != ''
+          && exists(orderRef(d.data.orderId))
+          && get(orderRef(d.data.orderId)).data.get('buyerId', '') == me()
+          && get(orderRef(d.data.orderId)).data.get('shopId', 'main') == d.get('shopId', 'main'))
+        || (d.data.get('conversationId', '') is string && d.data.get('conversationId', '') != ''
+          && exists(conv(d.data.conversationId))
+          && get(conv(d.data.conversationId)).data.get('clientId', '') == me()));
+    }
     match /inbox/{id} {
       allow get: if signedIn() && (
         resource.data.get('toUid', '') == me()
@@ -406,13 +417,16 @@ service cloud.firestore {
         || (resource.data.audience == 'staff' && manages(resource.data.shopId)));
       // Un client ne peut écrire QUE à l'équipe (jamais dans la cloche
       // d'un autre client) : pas de fausses notifications.
+      // Et seulement pour SA commande ou SA discussion (pas de fausses
+      // « nouvelles commandes » envoyées à toute l'équipe).
       allow create: if signedIn() && request.resource.data.fromUid == me()
         && request.resource.data.title is string
         && request.resource.data.title.size() <= 150
         && request.resource.data.body is string
         && request.resource.data.body.size() <= 600
         && (isSuper() || isStaff()
-            || request.resource.data.audience in ['staff', 'member']);
+            || (request.resource.data.audience in ['staff', 'member']
+                && clientNotifOk(request.resource.data)));
       allow update: if false;
       allow delete: if isSuper() || (signedIn() && resource.data.get('toUid', '') == me());
     }
@@ -556,8 +570,10 @@ service cloud.firestore {
         && onlyChanges(['status', 'cancelReason', 'cancelledBy', 'cancelledByName', 'cancelledAt'])
         && request.resource.data.status == 'annulee'
         && get(sess(resource.data.sessionId)).data.status == 'ouverte'
+        // Annulation : responsable, Super Admin, ou agent avec la permission
+        // « saleCancel » (un agent ne peut plus annuler seul ses propres ventes).
         && (isSuper() || isManagerOf(resource.data.shopId)
-            || (resource.data.agentId == me() && canIn(resource.data.shopId, 'sales')));
+            || canIn(resource.data.shopId, 'saleCancel'));
       allow delete: if isSuper(); // réinitialisation
     }
 
@@ -568,6 +584,7 @@ service cloud.firestore {
       allow create: if signedIn()
         && request.resource.data.userId == me()
         && request.resource.data.amount is int
+        && request.resource.data.amount > 0   // jamais de montant négatif
         && get(sess(request.resource.data.sessionId)).data.status == 'ouverte'
         && get(sess(request.resource.data.sessionId)).data.shopId == request.resource.data.shopId
         && (isSuper() || isManagerOf(request.resource.data.shopId)
@@ -631,8 +648,12 @@ service cloud.firestore {
             || (request.resource.data.targetType == 'order'
                 && (canIn(request.resource.data.shopId, 'directOrders')
                     || canIn(request.resource.data.shopId, 'status'))))
-        && (request.resource.data.sessionId == ''
-            || (get(sess(request.resource.data.sessionId)).data.status == 'ouverte'
+        // Sans journée de caisse : seulement le responsable ou le Super Admin
+        // (sinon l'argent encaissé ne serait compté dans aucune clôture).
+        && ((request.resource.data.sessionId == ''
+             && (isSuper() || isManagerOf(request.resource.data.shopId)))
+            || (request.resource.data.sessionId != ''
+                && get(sess(request.resource.data.sessionId)).data.status == 'ouverte'
                 && get(sess(request.resource.data.sessionId)).data.agentId == me()));
       allow update: if false;
       allow delete: if isSuper(); // réinitialisation

@@ -433,6 +433,7 @@ class Commerce {
   }
 
   static Future<void> addCashOut(Session s, CashSession c, int amount, String reason) async {
+    if (amount <= 0) throw Exception('Le montant de la sortie doit être supérieur à 0.');
     final dev = await deviceId();
     final b = _fs.batch();
     final ref = cashOuts.doc();
@@ -642,7 +643,9 @@ class Commerce {
         .map((x) => x.docs.map(Payment.fromDoc).toList());
   }
 
-  /// Ma journée de caisse ouverte aujourd'hui (lue sur le téléphone), sinon ''.
+  /// Ma journée de caisse ouverte aujourd'hui (lue sur le téléphone).
+  /// Sinon, une journée d'un jour précédent restée ouverte (journée passée
+  /// minuit, pas encore clôturée) : l'argent y est compté. Sinon ''.
   static Future<String> myOpenSessionId(Session s, String shopId) async {
     final id = sessionId(shopId, s.uid, dayKey(DateTime.now()));
     try {
@@ -653,8 +656,29 @@ class Commerce {
       final d = await sessions.doc(id).get().timeout(const Duration(seconds: 4));
       if (d.exists && d.data()?['status'] == 'ouverte') return id;
     } catch (_) {}
+    try {
+      final q = await readQuery(_myOpenQuery(s, shopId), wait: const Duration(seconds: 4));
+      final open = q.docs.map(CashSession.fromDoc).toList()
+        ..sort((a, b) => b.day.compareTo(a.day));
+      if (open.isNotEmpty) return open.first.id;
+    } catch (_) {}
     return '';
   }
+
+  // Trois égalités : aucun index Firestore à créer.
+  static Query<Map<String, dynamic>> _myOpenQuery(Session s, String shopId) => sessions
+      .where('agentId', isEqualTo: s.uid)
+      .where('shopId', isEqualTo: shopId)
+      .where('status', isEqualTo: 'ouverte')
+      .limit(20);
+
+  /// Mes journées des jours précédents restées ouvertes (pas clôturées).
+  static Stream<List<CashSession>> myOldOpenSessions(Session s, String shopId) =>
+      _myOpenQuery(s, shopId).snapshots().map((q) {
+        final today = dayKey(DateTime.now());
+        return q.docs.map(CashSession.fromDoc).where((c) => c.day != today).toList()
+          ..sort((a, b) => a.day.compareTo(b.day));
+      });
 
   static Future<void> recordPayment({
     required Session s,
@@ -666,8 +690,15 @@ class Commerce {
     required int amount,
     required String method,
   }) async {
+    if (amount <= 0) throw Exception('Le montant doit être supérieur à 0.');
     final dev = await deviceId();
     final sid = await myOpenSessionId(s, shopId);
+    final boss = s.isSuper || (s.staff?.isManager ?? false);
+    if (sid.isEmpty && !boss) {
+      // Sinon l'argent encaissé ne serait compté dans aucune clôture de caisse.
+      throw Exception('Ouvrez d\'abord votre journée de caisse (Caisse → Ouvrir ma journée), '
+          'puis encaissez ce paiement.');
+    }
     final b = _fs.batch();
     final ref = payments.doc();
     b.set(ref, {
@@ -696,7 +727,6 @@ class Commerce {
         'updatedAt': FieldValue.serverTimestamp(),
       });
       SyncStatus.trackWrite(up);
-      up.catchError((_) {});
     }
   }
 

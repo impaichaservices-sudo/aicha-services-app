@@ -47,7 +47,17 @@ export default {
 
       let sent = 0;
       if (body.action === 'to_staff') {
-        const shop = topicSafe(body.shopId || 'main');
+        const shopId = body.shopId || 'main';
+        if (!isSuper) {
+          if (staffActive) {
+            // Un membre de l'équipe prévient seulement sa propre boutique.
+            if ((staff.shopId || 'main') !== shopId) throw httpErr(403, 'interdit');
+          } else {
+            // Un client prévient l'équipe seulement pour SA commande ou SA discussion.
+            await checkClientLink(access, projectId, uid, shopId, body.data || {});
+          }
+        }
+        const shop = topicSafe(shopId);
         sent += await send(access, projectId, {
           ...message,
           condition: `'staff_${shop}' in topics || 'staff_all' in topics`,
@@ -55,9 +65,12 @@ export default {
       } else if (body.action === 'to_user') {
         if (!isSuper && !staffActive) {
           // Un client peut prévenir uniquement un membre de l'équipe
-          // (discussion attribuée à un agent) ou le Super Admin.
+          // (discussion attribuée à un agent) ou le Super Admin,
+          // et seulement pour SA commande ou SA discussion.
           const target = await getDoc(access, projectId, `staff/${body.uid}`);
           if (!target && !supers.includes(body.uid)) throw httpErr(403, 'interdit');
+          const tShop = target ? (fields(target).shopId || 'main') : null;
+          await checkClientLink(access, projectId, uid, tShop, body.data || {});
         }
         const userDoc = await getDoc(access, projectId, `users/${body.uid}`);
         if (!userDoc) return json({ ok: true, sent: 0 });
@@ -425,6 +438,26 @@ function value(v) {
   }
   return undefined;
 }
+// Un client ne peut prévenir l'équipe que pour sa propre commande
+// (data.orderId) ou sa propre discussion (data.conversationId).
+// shopId = null : n'importe quelle boutique (prévenir le Super Admin).
+async function checkClientLink(access, projectId, uid, shopId, data) {
+  const orderId = typeof data.orderId === 'string' ? data.orderId : '';
+  const convId = typeof data.conversationId === 'string' ? data.conversationId : '';
+  const safe = (id) => /^[A-Za-z0-9_-]{1,128}$/.test(id);
+  if (orderId && safe(orderId)) {
+    const d = await getDoc(access, projectId, `orders/${orderId}`);
+    const o = d ? fields(d) : null;
+    if (o && o.buyerId === uid && (shopId === null || (o.shopId || 'main') === shopId)) return;
+  }
+  if (convId && safe(convId)) {
+    const d = await getDoc(access, projectId, `conversations/${convId}`);
+    const c = d ? fields(d) : null;
+    if (c && c.clientId === uid && (shopId === null || (c.shopId || 'main') === shopId)) return;
+  }
+  throw httpErr(403, 'interdit');
+}
+
 function fields(doc) {
   return value({ mapValue: { fields: doc.fields || {} } });
 }

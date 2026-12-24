@@ -10,6 +10,7 @@ import '../services/session.dart';
 import '../state/cart.dart';
 import '../widgets/common.dart';
 import '../widgets/announcement_strip.dart';
+import '../widgets/festive_banner.dart';
 import '../widgets/item_card.dart';
 import '../widgets/product_image.dart';
 import 'cart_screen.dart';
@@ -77,6 +78,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
           return CustomScrollView(
             slivers: [
               SliverToBoxAdapter(child: _header(cartCount, session)),
+              const SliverToBoxAdapter(child: FestiveBanner()),
               const SliverToBoxAdapter(child: InstallBanner()),
               SliverToBoxAdapter(child: _annonces(shopId)),
               SliverToBoxAdapter(child: _categories()),

@@ -13,6 +13,7 @@ const staffPermLabels = {
   'sales': 'Caisse : faire des ventes et clôturer sa journée',
   'discount': 'Caisse : accorder des remises',
   'credit': 'Caisse : vendre à crédit',
+  'saleCancel': 'Caisse : annuler une vente (le stock est remis)',
   'stock': 'Stock : entrées, sorties, inventaire',
   'products': 'Produits : créer, modifier, voir les prix d\'achat',
   'reports': 'Voir les ventes et clôtures de toute la boutique',

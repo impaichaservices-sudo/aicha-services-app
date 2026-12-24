@@ -1,3 +1,10 @@
+- Fêtes : carte de vœux décorée et animée sur l'accueil des clients pour chaque fête (Noël, Nouvel An, Ramadan, Korité, Tabaski, Maouloud, 22 Septembre, 8 mars…). Réglages : Paramètres → Fêtes et décorations.
+- Message rouge quand le serveur refuse un enregistrement (vente, paiement, dépense…) : plus rien ne disparaît sans prévenir.
+- Caisse : annuler une vente est réservé au responsable (ou à la nouvelle permission « annuler une vente »).
+- Caisse : sorties de caisse toujours positives ; un agent doit ouvrir sa journée avant d'encaisser un paiement.
+- Caisse : les journées non clôturées des jours précédents sont signalées ; alerte si la date du téléphone est fausse.
+- Listes plus rapides : seulement les commandes, discussions et notifications les plus récentes.
+- Notifications : un client ne peut prévenir l'équipe que pour sa propre commande ou discussion.
 - Nouvel accueil de l'équipe : « Aujourd'hui » (nouvelles, retards, livraisons du jour, messages, rendez-vous), recherche unique, bouton « Nouveau », fonctions rangées en sections, devis et factures sur un seul écran
 - Devis / factures : client Particulier ou Entreprise (NIF, RCCM), plusieurs produits avec nom, quantité et prix unitaire, total de chaque ligne
 - Devis et factures simplifiés : un seul écran, lignes modifiables directement, choix dans le catalogue, et un bouton qui crée le document et ouvre le PDF ; « Faire un devis / une facture » depuis une commande

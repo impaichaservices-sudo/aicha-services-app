@@ -201,7 +201,8 @@ class Db {
   /// Toutes les commandes (Super Admin) ou celles d'une boutique (équipe).
   static Stream<List<ShopOrder>> allOrders({String? shopId}) {
     if (shopId != null) {
-      return orders.where('shopId', isEqualTo: shopId).snapshots().map((s) =>
+      // Les 500 commandes les plus récentes (avant : toutes, depuis le début).
+      return recentOrAll(orders.where('shopId', isEqualTo: shopId), 'createdAt', 500).map((s) =>
           s.docs.map(ShopOrder.fromDoc).toList()
             ..sort((a, b) => _newestFirst(a.createdAt, b.createdAt)));
     }
@@ -482,7 +483,7 @@ class Db {
       });
     }
     if (shopId != null) {
-      return conversations.where('shopId', isEqualTo: shopId).snapshots().map(
+      return recentOrAll(conversations.where('shopId', isEqualTo: shopId), 'lastAt', 300).map(
           (s) => s.docs.map(Conversation.fromDoc).toList()
             ..sort((a, b) => _newestFirst(a.lastAt, b.lastAt)));
     }
@@ -776,12 +777,12 @@ class Db {
     Query<Map<String, dynamic>> q = inbox.where('audience', isEqualTo: 'staff');
     if (shopId != null) q = q.where('shopId', isEqualTo: shopId);
     if (uid == null) {
-      return q.snapshots().map((s) => s.docs.map(InboxItem.fromDoc).toList()
+      return recentOrAll(q, 'createdAt', 200).map((s) => s.docs.map(InboxItem.fromDoc).toList()
         ..sort((a, b) => _newestFirst(a.createdAt, b.createdAt)));
     }
     // + les notifications adressées personnellement (discussions attribuées)
     final mine = inbox.where('toUid', isEqualTo: uid).snapshots();
-    return _merge2(q.snapshots(), mine).map((pair) {
+    return _merge2(recentOrAll(q, 'createdAt', 200), mine).map((pair) {
       final map = <String, InboxItem>{};
       for (final s in pair) {
         for (final d in s.docs) {

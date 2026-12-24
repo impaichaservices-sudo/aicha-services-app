@@ -4,6 +4,7 @@ import '../models/commerce.dart';
 import '../models/print_calc.dart';
 import 'commerce_service.dart';
 import 'docs_service.dart';
+import 'offline_queue.dart';
 import 'session.dart';
 
 /// AGPRINT'CALC : tarifs d'impression, calculs, devis / factures.
@@ -86,7 +87,7 @@ class PrintService {
   }
 
   static Stream<List<PrintCalc>> calcsOf(String shopId) =>
-      calcs.where('shopId', isEqualTo: shopId).snapshots().map((q) {
+      recentOrAll(calcs.where('shopId', isEqualTo: shopId), 'at', 200).map((q) {
         final l = [for (final d in q.docs) PrintCalc.fromDoc(d)];
         l.sort((a, b) => (b.at ?? DateTime(2100)).compareTo(a.at ?? DateTime(2100)));
         return l;

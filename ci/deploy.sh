@@ -17,6 +17,14 @@ if [ -n "${FIREBASE_SERVICE_ACCOUNT:-}" ]; then
   elif GOOGLE_APPLICATION_CREDENTIALS="$SA" npx --yes firebase-tools@13 deploy \
         --only firestore:rules --project "$PID" --non-interactive --force 2>&1 | tail -15; then
     echo "Règles Firestore publiées."
+    # Index des listes « les plus récentes » (sans --force : on ne supprime
+    # jamais un index créé à la main dans la console).
+    if GOOGLE_APPLICATION_CREDENTIALS="$SA" npx --yes firebase-tools@13 deploy \
+          --only firestore:indexes --project "$PID" --non-interactive 2>&1 | tail -15; then
+      echo "Index Firestore publiés (leur création peut prendre quelques minutes)."
+    else
+      echo "::warning::Index Firestore non publiés : l'application affiche alors les listes complètes, comme avant."
+    fi
   else
     echo "::warning::Les règles Firestore n'ont pas pu être publiées automatiquement (collez-les à la main cette fois)."
     STATUS=1

@@ -24,6 +24,7 @@ import '../work_list_screen.dart';
 import 'dashboard_screen.dart';
 import 'finance_screens.dart';
 import '../../services/finance_service.dart';
+import '../../services/clock_check.dart';
 
 /// GESTION COMMERCIALE : caisse, stock, clôtures.
 class CommerceHomeScreen extends StatefulWidget {
@@ -40,6 +41,7 @@ class _CommerceHomeScreenState extends State<CommerceHomeScreen> {
   Stream<List<Product>>? _products;
   Stream<List<Sale>>? _todayShop;
   Stream<List<Sale>>? _mySales;
+  Stream<List<CashSession>>? _oldOpen;
   String _mySalesId = '';
 
   Stream<List<Sale>> _salesOf(CashSession c) {
@@ -60,6 +62,8 @@ class _CommerceHomeScreenState extends State<CommerceHomeScreen> {
     _key = key;
     PrintService.warm(_shopId);
     _session = Commerce.sessionStream(Commerce.sessionId(_shopId, s.uid, today));
+    _oldOpen = Commerce.myOldOpenSessions(s, _shopId);
+    ClockCheck.check();
     _products = Commerce.productsOf(_shopId);
     _todayShop = _seesShop(s) ? Commerce.salesOfDay(_shopId, today) : null;
   }
@@ -123,6 +127,30 @@ class _CommerceHomeScreenState extends State<CommerceHomeScreen> {
             : const Icon(Icons.chevron_right),
         onTap: onTap,
       ),
+    );
+  }
+
+  /// Journées des jours précédents jamais clôturées : à clôturer en priorité.
+  Widget _oldSessions() {
+    return StreamBuilder<List<CashSession>>(
+      stream: _oldOpen,
+      builder: (context, snap) {
+        final list = snap.data ?? const <CashSession>[];
+        return Column(children: [
+          for (final c in list)
+            Card(
+              color: const Color(0xFFFFEBEE),
+              child: ListTile(
+                leading: const Icon(Icons.lock_clock_rounded, color: Color(0xFFC62828), size: 32),
+                title: Text('Journée du ${dayLabel(c.day)} pas clôturée',
+                    style: const TextStyle(fontWeight: FontWeight.w900, color: Color(0xFFC62828))),
+                subtitle: const Text('Touchez pour compter la caisse et clôturer cette journée.'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => _push(ClosureScreen(session: c, mine: true)),
+              ),
+            ),
+        ]);
+      },
     );
   }
 
@@ -265,6 +293,8 @@ class _CommerceHomeScreenState extends State<CommerceHomeScreen> {
               );
             },
           ),
+        const ClockWarning(),
+        if (canSell) _oldSessions(),
         if (canSell) _mySession(s),
         const SizedBox(height: 6),
         StreamBuilder<List<Product>>(
@@ -401,6 +431,36 @@ class _CommerceHomeScreenState extends State<CommerceHomeScreen> {
           ),
         ),
       ]),
+    );
+  }
+}
+
+
+/// Avertissement si la date ou l'heure du téléphone est fausse.
+class ClockWarning extends StatelessWidget {
+  const ClockWarning({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<Duration?>(
+      valueListenable: ClockCheck.offset,
+      builder: (context, _, __) {
+        if (!ClockCheck.wrong) return const SizedBox.shrink();
+        final real = ClockCheck.realNow;
+        String two(int n) => n.toString().padLeft(2, '0');
+        final realText = '${two(real.day)}/${two(real.month)}/${real.year} à ${two(real.hour)}h${two(real.minute)}';
+        return Card(
+          color: const Color(0xFFFFEBEE),
+          child: ListTile(
+            leading: const Icon(Icons.schedule_rounded, color: Color(0xFFC62828), size: 32),
+            title: const Text('La date ou l\'heure du téléphone est fausse',
+                style: TextStyle(fontWeight: FontWeight.w900, color: Color(0xFFC62828))),
+            subtitle: Text('Il est en réalité le $realText. Corrigez-la dans Paramètres → '
+                'Date et heure (activez « Date et heure automatiques »), sinon les ventes '
+                'seront rangées au mauvais jour.'),
+          ),
+        );
+      },
     );
   }
 }

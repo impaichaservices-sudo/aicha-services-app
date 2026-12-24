@@ -1,10 +1,12 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart' show Color, SnackBar, Text;
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../models/commerce.dart';
 import '../models/direct_order.dart';
 import '../models/order.dart';
 import '../models/staff.dart';
+import '../nav.dart';
 import 'commerce_service.dart';
 import 'db.dart';
 import 'notify_service.dart';
@@ -269,7 +271,15 @@ class DirectOrders {
           amount: f.advance,
           method: f.payMethod,
         );
-      } catch (_) {}
+      } catch (e) {
+        // La commande est gardée ; seule l'avance n'a pas pu être notée.
+        messengerKey.currentState?.showSnackBar(SnackBar(
+          backgroundColor: const Color(0xFFE65100),
+          duration: const Duration(seconds: 10),
+          content: Text('Commande $number enregistrée, mais l\'avance n\'a pas été notée : '
+              '${'$e'.replaceFirst('Exception: ', '')}'),
+        ));
+      }
     }
     NotifyService.toStaff(
       shopId: shopId,
@@ -499,10 +509,14 @@ class DirectOrders {
           .map((x) => x.docs.map(Payment.fromDoc).toList()..sort((a, b) => b.at.compareTo(a.at)));
 
   /// Commandes directes d'une boutique (cache + serveur).
-  static Stream<List<ShopOrder>> ofShop(String shopId) => Db.orders
-      .where('shopId', isEqualTo: shopId)
-      .where('source', whereIn: directSources.keys.toList())
-      .snapshots(includeMetadataChanges: true)
+  // Les 400 commandes directes les plus récentes (avant : toutes, depuis le début).
+  static Stream<List<ShopOrder>> ofShop(String shopId) => recentOrAll(
+          Db.orders
+              .where('shopId', isEqualTo: shopId)
+              .where('source', whereIn: directSources.keys.toList()),
+          'createdAt',
+          400,
+          includeMetadataChanges: true)
       .map((q) {
         final l = q.docs.map(ShopOrder.fromDoc).toList();
         l.sort((a, b) => (b.createdAt ?? DateTime(2100)).compareTo(a.createdAt ?? DateTime(2100)));

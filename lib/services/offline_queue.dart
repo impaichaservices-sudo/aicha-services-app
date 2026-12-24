@@ -17,12 +17,50 @@ import 'db.dart';
 /// jamais plus de [wait] (sinon l'écran resterait bloqué sans Internet).
 Future<void> syncWrite(Future<void> write,
     {Duration wait = const Duration(milliseconds: 1500)}) async {
-  SyncStatus.trackWrite(write);
+  // Un refus rapide est renvoyé à l'écran qui a lancé l'envoi (il affiche
+  // son propre message) ; un refus tardif est signalé par SyncStatus.
+  var wasLate = false;
+  SyncStatus.trackWrite(write, report: false);
+  write.catchError((Object e) {
+    if (wasLate) SyncStatus.reportRejected(e);
+  });
   try {
     await write.timeout(wait);
   } on TimeoutException {
     // en attente de connexion : partira tout seul
+    wasLate = true;
   }
+}
+
+/// Liste limitée aux [max] éléments les plus récents (tri sur [field]).
+/// Il faut un index Firestore (firestore.indexes.json, publié par GitHub) :
+/// tant qu'il n'existe pas, on retombe sur la liste complète, comme avant,
+/// pour que rien ne disparaisse de l'écran.
+Stream<QuerySnapshot<Map<String, dynamic>>> recentOrAll(
+    Query<Map<String, dynamic>> base, String field, int max,
+    {bool includeMetadataChanges = false}) {
+  StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? sub;
+  late final StreamController<QuerySnapshot<Map<String, dynamic>>> ctrl;
+  void listen(Query<Map<String, dynamic>> q, {required bool limited}) {
+    sub?.cancel();
+    sub = q.snapshots(includeMetadataChanges: includeMetadataChanges).listen(
+      ctrl.add,
+      onError: (Object e) {
+        if (limited && e is FirebaseException &&
+            (e.code == 'failed-precondition' || e.code == 'invalid-argument')) {
+          listen(base, limited: false); // index pas encore prêt
+        } else {
+          ctrl.addError(e);
+        }
+      },
+    );
+  }
+
+  ctrl = StreamController<QuerySnapshot<Map<String, dynamic>>>(
+    onListen: () => listen(base.orderBy(field, descending: true).limit(max), limited: true),
+    onCancel: () => sub?.cancel(),
+  );
+  return ctrl.stream;
 }
 
 /// Lecture d'un document : serveur si possible (au plus [wait]),
@@ -73,16 +111,44 @@ class SyncStatus {
   /// true si Firebase a refusé une lecture (règles pas à jour ou mal collées).
   static final denied = ValueNotifier<bool>(false);
 
+  /// Nombre d'enregistrements refusés par le serveur depuis l'ouverture.
+  static final rejected = ValueNotifier<int>(0);
+
   static int _writes = 0;
+  static DateTime _lastAlert = DateTime(2000);
 
   /// Un envoi Firestore a été lancé : attendre qu'il parte vers le serveur.
-  static void trackWrite(Future<void> commit) {
+  /// Si le serveur le refuse, un message rouge prévient l'utilisateur
+  /// (avant, l'enregistrement disparaissait sans rien dire).
+  static void trackWrite(Future<void> commit, {bool report = true}) {
     _writes++;
     _refresh();
-    commit.whenComplete(() {
+    commit.then((_) {}, onError: (Object e) {
+      if (report) reportRejected(e);
+    }).whenComplete(() {
       _writes = _writes > 0 ? _writes - 1 : 0;
       _refresh(done: true);
-    }).catchError((_) {});
+    });
+  }
+
+  /// Le serveur a refusé un enregistrement : le dire clairement à l'écran.
+  static void reportRejected(Object e) {
+    final code = e is FirebaseException ? e.code : '';
+    rejected.value++;
+    debugPrint('Enregistrement refusé : $e');
+    final now = DateTime.now();
+    if (now.difference(_lastAlert) < const Duration(seconds: 5)) return;
+    _lastAlert = now;
+    final text = code == 'permission-denied'
+        ? "⚠️ Enregistrement REFUSÉ par le serveur : vos droits ou les règles Firebase "
+            "ne le permettent pas. Ce que vous venez de faire n'a pas été gardé."
+        : "⚠️ Le serveur n'a pas accepté un enregistrement${code.isEmpty ? '' : ' ($code)'}. "
+            "Ce que vous venez de faire n'a pas été gardé : réessayez.";
+    messengerKey.currentState?.showSnackBar(SnackBar(
+      backgroundColor: const Color(0xFFC62828),
+      duration: const Duration(seconds: 8),
+      content: Text(text, style: const TextStyle(fontWeight: FontWeight.w700)),
+    ));
   }
 
   static void _refresh({bool done = false}) {

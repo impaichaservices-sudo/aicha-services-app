@@ -123,6 +123,14 @@ android {
 GRADLE
 fi
 
+# La vérification « lint » d'Android plante sur un module (image_picker) avec
+# les outils récents : désactivée pour la version finale (sans effet sur l'appli).
+if [ -f android/app/build.gradle.kts ]; then
+  printf '\nandroid {\n    lint {\n        checkReleaseBuilds = false\n        abortOnError = false\n    }\n}\n' >> android/app/build.gradle.kts
+else
+  printf '\nandroid {\n    lintOptions {\n        checkReleaseBuilds false\n        abortOnError false\n    }\n}\n' >> android/app/build.gradle
+fi
+
 echo "== 3. Numéro interne de version"
 # Toujours plus grand que tout ce qui a déjà été installé (sinon Android
 # refuse la mise à jour). Base 2200 : les versions du 20/11 matin avaient

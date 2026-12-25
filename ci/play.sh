@@ -8,6 +8,9 @@ ROOT="$(pwd)"
 WORK=/tmp/play-build
 
 echo "-- Flutter récent (canal stable)"
+if [ -n "${FLUTTER_VERSION:-}" ] && flutter --version 2>/dev/null | grep -q "Flutter $FLUTTER_VERSION "; then
+  echo "Flutter $FLUTTER_VERSION déjà installé : réutilisé."
+else
 J=$(curl -fsSL https://storage.googleapis.com/flutter_infra_release/releases/releases_linux.json)
 ARCHIVE=$(printf '%s' "$J" | python3 -c "
 import json,sys
@@ -18,6 +21,7 @@ rm -rf /tmp/fl && mkdir -p /tmp/fl
 curl -fsSL "https://storage.googleapis.com/flutter_infra_release/releases/$ARCHIVE" | tar -xJ -C /tmp/fl
 git config --global --add safe.directory '*'
 export PATH="/tmp/fl/flutter/bin:$PATH"
+fi
 flutter --version
 
 echo "-- Projet Play Store"

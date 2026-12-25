@@ -27,7 +27,7 @@ ThemeData buildTheme() {
         fontWeight: FontWeight.w700,
       ),
     ),
-    cardTheme: CardTheme(
+    cardTheme: CardThemeData(
       color: Colors.white,
       surfaceTintColor: Colors.transparent,
       elevation: 0,

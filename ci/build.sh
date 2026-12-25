@@ -7,6 +7,24 @@
 # FIREBASE_* (facultatives : l'application a des valeurs par défaut).
 set -euo pipefail
 
+echo "== 0. Flutter récent (même version pour le téléphone, le site et le Play Store)"
+# Android 16 (API 36) : exigé par Google Play pour toute nouvelle version.
+export FLUTTER_VERSION="${AICHA_FLUTTER:-3.50.4}"
+if ! flutter --version 2>/dev/null | grep -q "Flutter $FLUTTER_VERSION "; then
+  J=$(curl -fsSL https://storage.googleapis.com/flutter_infra_release/releases/releases_linux.json)
+  ARCHIVE=$(printf '%s' "$J" | FV="$FLUTTER_VERSION" python3 -c "
+import json,os,sys
+d=json.load(sys.stdin); v=os.environ['FV']
+print([r['archive'] for r in d['releases'] if r['version']==v and r['channel']=='stable'][0])")
+  echo "Archive : $ARCHIVE"
+  rm -rf /tmp/fl && mkdir -p /tmp/fl
+  curl -fsSL "https://storage.googleapis.com/flutter_infra_release/releases/$ARCHIVE" | tar -xJ -C /tmp/fl
+  git config --global --add safe.directory '*'
+  export PATH="/tmp/fl/flutter/bin:$PATH"
+fi
+flutter config --no-analytics >/dev/null 2>&1 || true
+flutter --version
+
 echo "== 1. Fichiers Android"
 if [ ! -d android ]; then
   flutter create --platforms=android --org ml.aichaservices --project-name aicha_services .
@@ -14,6 +32,18 @@ if [ ! -d android ]; then
 fi
 # Anciens fichiers inutiles (ne sont pas compilés, mais on nettoie)
 rm -f lib/services/storage_service.dart
+
+# Modules (plugins) compilés avec le SDK 36, comme l'application.
+if [ -f android/build.gradle.kts ] && ! grep -q 'compileSdkVersion"(36)' android/build.gradle.kts; then
+  { cat <<'KTS'
+subprojects {
+    afterEvaluate {
+        extensions.findByName("android")?.withGroovyBuilder { "compileSdkVersion"(36) }
+    }
+}
+KTS
+  cat android/build.gradle.kts; } > /tmp/root.kts && mv /tmp/root.kts android/build.gradle.kts
+fi
 
 MANIFEST=android/app/src/main/AndroidManifest.xml
 if ! grep -q 'android.permission.INTERNET' "$MANIFEST"; then
@@ -150,6 +180,19 @@ if [ -n "${PLAY_UPLOAD_KEYSTORE:-}" ]; then
   fi
 else
   echo "Version Play Store : secret PLAY_UPLOAD_KEYSTORE absent, étape ignorée."
+fi
+
+BRANCH="${GITHUB_REF_NAME:-main}"
+if [ "$BRANCH" != "main" ]; then
+  echo "== 7. VERSION D'ESSAI (branche $BRANCH) : pas envoyée aux clients"
+  FILES=(aicha-services.apk aicha-services-arm64.apk)
+  if [ -f aicha-services-play.aab ]; then FILES+=(aicha-services-play.aab); fi
+  gh release create "essai-v$BUILD" "${FILES[@]}" --prerelease \
+    --target "$(git rev-parse HEAD)" \
+    --title "ESSAI $BUILD ($BRANCH) — ne pas distribuer" \
+    --notes "Version d'essai construite avec Flutter $FLUTTER_VERSION. À installer sur un seul téléphone pour vérifier avant publication."
+  echo "Essai publié : essai-v$BUILD (le site et les règles ne sont pas touchés)"
+  exit 0
 fi
 
 echo "== 7. Publication pour les clients"

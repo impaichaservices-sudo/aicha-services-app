@@ -131,6 +131,14 @@ else
   printf '\nandroid {\n    lintOptions {\n        checkReleaseBuilds false\n        abortOnError false\n    }\n}\n' >> android/app/build.gradle
 fi
 
+# Bibliothèques internes compressées dans l'APK (outils récents : non
+# compressées par défaut, l'APK passait de 37 à 62 Mo).
+if [ -f android/app/build.gradle.kts ]; then
+  printf '\nandroid {\n    packaging {\n        jniLibs {\n            useLegacyPackaging = true\n        }\n    }\n}\n' >> android/app/build.gradle.kts
+else
+  printf '\nandroid {\n    packagingOptions {\n        jniLibs {\n            useLegacyPackaging true\n        }\n    }\n}\n' >> android/app/build.gradle
+fi
+
 echo "== 3. Numéro interne de version"
 # Toujours plus grand que tout ce qui a déjà été installé (sinon Android
 # refuse la mise à jour). Base 2200 : les versions du 20/11 matin avaient

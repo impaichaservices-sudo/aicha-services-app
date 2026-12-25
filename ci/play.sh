@@ -90,6 +90,15 @@ android {
 GRADLE
 fi
 
+# La vérification « lint » d'Android plante sur un module (image_picker) avec
+# les outils récents : on la désactive pour la version finale (elle ne
+# change rien à l'application elle-même).
+if [ -f android/app/build.gradle.kts ]; then
+  printf '\nandroid {\n    lint {\n        checkReleaseBuilds = false\n        abortOnError = false\n    }\n}\n' >> android/app/build.gradle.kts
+else
+  printf '\nandroid {\n    lintOptions {\n        checkReleaseBuilds false\n        abortOnError false\n    }\n}\n' >> android/app/build.gradle
+fi
+
 echo "-- Dépendances"
 flutter pub get
 dart run flutter_launcher_icons

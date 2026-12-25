@@ -1,3 +1,8 @@
+- Rapports de plantage : les erreurs des clients et des agents arrivent chez le Super Admin (Paramètres → Rapports de plantage).
+- Site plus rapide sur téléphone, écran de chargement, aperçu du lien dans WhatsApp.
+- Le lien « Partager l'application » mène à la page de téléchargement ; l'application du site pèse 37 Mo au lieu de 63 Mo.
+- Corrections de stabilité (écrans fermés pendant une attente).
+
 - Fêtes : carte de vœux décorée et animée sur l'accueil des clients pour chaque fête (Noël, Nouvel An, Ramadan, Korité, Tabaski, Maouloud, 22 Septembre, 8 mars…). Réglages : Paramètres → Fêtes et décorations.
 - Message rouge quand le serveur refuse un enregistrement (vente, paiement, dépense…) : plus rien ne disparaît sans prévenir.
 - Caisse : annuler une vente est réservé au responsable (ou à la nouvelle permission « annuler une vente »).

@@ -9,6 +9,7 @@ import '../../services/db.dart';
 import '../../services/notify_service.dart';
 import '../../services/offline_queue.dart';
 import 'festive_settings_screen.dart';
+import 'crash_logs_screen.dart';
 
 /// Super Admin : paramètres généraux + fichiers (Cloudinary) + notifications.
 /// Responsable : réglages de sa boutique.
@@ -179,6 +180,18 @@ class _AdminSettingsScreenState extends State<AdminSettingsScreen> {
                         trailing: const Icon(Icons.chevron_right),
                         onTap: () => Navigator.push(context,
                             MaterialPageRoute(builder: (_) => const FestiveSettingsScreen())),
+                      ),
+                    ),
+                    _title('Suivi de l\'application'),
+                    Card(
+                      child: ListTile(
+                        leading: const Icon(Icons.bug_report_rounded, color: Colors.red, size: 30),
+                        title: const Text('Rapports de plantage',
+                            style: TextStyle(fontWeight: FontWeight.w800)),
+                        subtitle: const Text('Les erreurs survenues chez les clients et les agents'),
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: () => Navigator.push(context,
+                            MaterialPageRoute(builder: (_) => const CrashLogsScreen())),
                       ),
                     ),
                     _title('Super Admins de secours'),

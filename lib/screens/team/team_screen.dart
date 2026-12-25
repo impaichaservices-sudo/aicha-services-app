@@ -132,7 +132,7 @@ class _TeamScreenState extends State<TeamScreen> {
         ),
       ),
     );
-    if (ok != true) return;
+    if (ok != true || !context.mounted) return;
     final messenger = ScaffoldMessenger.of(context);
     if (name.text.trim().isEmpty || picked.isEmpty) {
       messenger.showSnackBar(const SnackBar(

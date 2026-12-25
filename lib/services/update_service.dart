@@ -123,7 +123,7 @@ class UpdateService {
     ).then((go) {
       _dialogOpen = false;
       final c2 = navigatorKey.currentContext;
-      if (go == true && c2 != null) {
+      if (go == true && c2 != null && c2.mounted) {
         showDialog<void>(
           context: c2,
           barrierDismissible: false,

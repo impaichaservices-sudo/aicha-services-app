@@ -363,7 +363,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
                   'Créez un compte ou connectez-vous pour demander un service personnalisé.')) {
                 return;
               }
-              if (!context.mounted) return;
+              if (!mounted) return;
               Navigator.of(context).push(MaterialPageRoute(
                   builder: (_) => const CustomRequestScreen()));
             },

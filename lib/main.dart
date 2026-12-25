@@ -11,6 +11,7 @@ import 'nav.dart';
 import 'screens/guest_home_screen.dart';
 import 'screens/home_screen.dart';
 import 'services/auth_service.dart';
+import 'services/crash_report.dart';
 import 'services/notify_service.dart';
 import 'services/session.dart';
 import 'state/cart.dart';
@@ -23,6 +24,7 @@ Future<void> main() async {
     return;
   }
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+  CrashReport.init(); // erreurs envoyées au Super Admin
   // Données gardées sur le téléphone : l'application marche sans connexion.
   FirebaseFirestore.instance.settings =
       const Settings(persistenceEnabled: true, cacheSizeBytes: 200 * 1024 * 1024);

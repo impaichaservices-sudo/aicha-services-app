@@ -259,7 +259,7 @@ class _FestiveSettingsScreenState extends State<FestiveSettingsScreen> {
               ),
             if (f.lunar && fixed)
               TextButton(
-                onPressed: () => _resetDate(f, next!.year),
+                onPressed: () => _resetDate(f, next.year),
                 child: const Text('Date automatique'),
               ),
           ]),

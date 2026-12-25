@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../../config.dart';
 import '../../models/chat.dart';
 import '../../models/commerce.dart';
 import '../../models/order.dart';

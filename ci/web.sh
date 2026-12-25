@@ -29,13 +29,21 @@ m.update({"name":"Aïcha Services Market","short_name":"Aïcha Services",
   "background_color":"#FFFFFF","theme_color":"#1E8B09","start_url":".","display":"standalone"})
 json.dump(m,open(p,'w'),ensure_ascii=False,indent=2)
 PY
+# Aperçu WhatsApp / Google + écran de chargement (avant, page blanche
+# pendant le téléchargement d'environ 10 Mo).
+python3 ci/web_index.py web/index.html "${DOMAIN:-}"
 
 echo "-- Compilation web"
 DEFINES=(--dart-define=BUILD_NUMBER=$BUILD)
 for v in FIREBASE_WEB_API_KEY FIREBASE_WEB_APP_ID FIREBASE_SENDER_ID FIREBASE_PROJECT_ID FIREBASE_STORAGE_BUCKET; do
   if [ -n "${!v:-}" ]; then DEFINES+=("--dart-define=$v=${!v}"); fi
 done
-if ! flutter build web --release --base-href "$BASE" "${DEFINES[@]}" 2>&1 | tee web.log; then
+# Moteur d'affichage « auto » : léger sur téléphone (pas de téléchargement
+# du moteur graphique de 5 à 7 Mo), complet sur ordinateur. Si cette version
+# de Flutter ne connaît plus l'option, on compile sans.
+RENDERER=(--web-renderer auto)
+if ! flutter build web -h 2>/dev/null | grep -q -- "--web-renderer"; then RENDERER=(); fi
+if ! flutter build web --release --base-href "$BASE" "${RENDERER[@]}" "${DEFINES[@]}" 2>&1 | tee web.log; then
   grep -E "Error:|error:|^lib/.*:[0-9]+:[0-9]+" -A1 web.log | grep -v "^--$" \
     | head -25 | while IFS= read -r l; do echo "::error::WEB $l"; done || true
   exit 1
@@ -53,7 +61,13 @@ cp assets/icon.png "$SITE/icon.png"
 mkdir -p "$SITE/app"
 printf '<!DOCTYPE html><meta charset="utf-8"><meta http-equiv="refresh" content="0; url=/"><link rel="canonical" href="/"><a href="/">Aïcha Services</a>\n' > "$SITE/app/index.html"
 # Application Android téléchargeable directement depuis le site
-if [ -f aicha-services.apk ]; then cp aicha-services.apk "$SITE/aicha-services.apk"; fi
+# Version légère (37 Mo, téléphones 64 bits, la grande majorité) ; la version
+# universelle (63 Mo) reste téléchargeable depuis GitHub pour les vieux téléphones.
+if [ -f aicha-services-arm64.apk ]; then
+  cp aicha-services-arm64.apk "$SITE/aicha-services.apk"
+elif [ -f aicha-services.apk ]; then
+  cp aicha-services.apk "$SITE/aicha-services.apk"
+fi
 touch "$SITE/.nojekyll"
 if [ -n "$DOMAIN" ]; then echo "$DOMAIN" > "$SITE/CNAME"; fi
 

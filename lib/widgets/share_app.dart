@@ -10,7 +10,7 @@ String appInviteText([String name = '']) =>
     'Retrouvez ${AppConfig.shortName} dans votre téléphone : catalogue, commandes, '
     'suivi en direct et discussion avec la boutique.\n\n'
     '📲 Android, iPhone ou ordinateur :\n'
-    '${AppConfig.siteUrl}';
+    '${AppConfig.downloadPageUrl}';
 
 /// Ouvre WhatsApp avec l'invitation. Sans numéro : on le demande
 /// (laisser vide pour choisir le contact dans WhatsApp).

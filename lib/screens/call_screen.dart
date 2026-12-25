@@ -176,6 +176,7 @@ class _CallScreenState extends State<CallScreen> {
     }
     setState(() => _busy = true);
     await AichaMedia.stopRing();
+    if (!mounted) return;
     if (!await ensureMic(context)) {
       if (mounted) setState(() => _busy = false);
       return;

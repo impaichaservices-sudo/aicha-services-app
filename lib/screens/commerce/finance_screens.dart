@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 import '../../config.dart';
-import '../../models/commerce.dart';
 import '../../models/finance.dart';
 import '../../models/rating.dart';
 import '../../models/staff.dart';

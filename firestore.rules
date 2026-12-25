@@ -395,6 +395,21 @@ service cloud.firestore {
       }
     }
 
+    // ---------- Rapports de plantage (lus par le Super Admin) ----------
+    match /crashLogs/{id} {
+      allow create: if signedIn() && request.resource.data.uid == me()
+        && request.resource.data.keys().hasOnly(
+             ['uid', 'at', 'message', 'stack', 'fatal', 'where', 'version', 'platform'])
+        && request.resource.data.message is string
+        && request.resource.data.message.size() <= 1000
+        && request.resource.data.stack is string
+        && request.resource.data.stack.size() <= 4000
+        && request.resource.data.get('where', '') is string
+        && request.resource.data.get('where', '').size() <= 300;
+      allow read, delete: if isSuper();
+      allow update: if false;
+    }
+
     // ---------- Notifications dans l'application (cloche) ----------
     function orderRef(oid) { return /databases/$(database)/documents/orders/$(oid); }
     function clientNotifOk(d) {

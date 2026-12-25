@@ -226,7 +226,7 @@ class _PosScreenState extends State<PosScreen> {
     b.writeln('');
     b.writeln('Merci pour votre confiance !');
     b.writeln();
-    b.writeln('📲 Notre application : ${AppConfig.siteUrl}');
+    b.writeln('📲 Notre application : ${AppConfig.downloadPageUrl}');
     return b.toString();
   }
 

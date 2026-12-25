@@ -924,7 +924,7 @@ class _DocDetailScreenState extends State<DocDetailScreen> {
                 actions.add(FilledButton.icon(
                   onPressed: () => _run(() async {
                     final id = await Docs.convert(s, d);
-                    if (!mounted) return;
+                    if (!mounted || !context.mounted) return;
                     Navigator.of(context).pushReplacement(MaterialPageRoute(
                         builder: (_) => DocDetailScreen(kind: 'invoice', id: id)));
                   }, ''),
@@ -980,7 +980,7 @@ class _DocDetailScreenState extends State<DocDetailScreen> {
                   if (reason == null || reason.isEmpty) return;
                   await _run(() async {
                     final id = await Docs.correct(s, d, reason);
-                    if (!mounted) return;
+                    if (!mounted || !context.mounted) return;
                     Navigator.of(context).pushReplacement(MaterialPageRoute(
                         builder: (_) => DocDetailScreen(kind: 'invoice', id: id)));
                   }, 'Facture annulée ; nouvelle facture créée en brouillon.');

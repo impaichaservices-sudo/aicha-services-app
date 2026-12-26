@@ -1,3 +1,10 @@
+- Nouveau design aux couleurs du logo : blanc, vert dégradé, courbe noire, police Montserrat.
+- Commandes boutique : plusieurs produits par commande (quantité, prix, choix dans le stock), total automatique.
+- Rendez-vous seul (essayage, devis, mesures, formation), visible dans le calendrier.
+- Tableau du jour : rendez-vous, retards, à livrer, prêtes, travaux, argent reçu et restes à payer.
+- Rappel automatique la veille du rendez-vous ; message WhatsApp pré-rempli « commande prête ».
+- Super Admin : accès direct aux commandes boutique, rendez-vous et calendrier.
+
 - Rapports de plantage : les erreurs des clients et des agents arrivent chez le Super Admin (Paramètres → Rapports de plantage).
 - Site plus rapide sur téléphone, écran de chargement, aperçu du lien dans WhatsApp.
 - Le lien « Partager l'application » mène à la page de téléchargement ; l'application du site pèse 37 Mo au lieu de 63 Mo.

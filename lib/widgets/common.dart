@@ -18,7 +18,8 @@ class SectionTitle extends StatelessWidget {
         Expanded(
           child: Text(title,
               style: const TextStyle(
-                  fontSize: 18,
+                  fontFamily: AppConfig.headFont,
+                  fontSize: 17,
                   fontWeight: FontWeight.w800,
                   color: AppConfig.black)),
         ),

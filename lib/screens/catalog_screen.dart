@@ -81,6 +81,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
               const SliverToBoxAdapter(child: FestiveBanner()),
               const SliverToBoxAdapter(child: InstallBanner()),
               SliverToBoxAdapter(child: _annonces(shopId)),
+              if (!_filtering) SliverToBoxAdapter(child: _hero()),
               SliverToBoxAdapter(child: _categories()),
               if (!snap.hasData)
                 const SliverFillRemaining(
@@ -101,7 +102,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
               ] else ...[
                 SliverToBoxAdapter(child: _offers(shopId)),
                 if (popularList.isNotEmpty) ...[
-                  const SliverToBoxAdapter(child: SectionTitle('Services populaires')),
+                  const SliverToBoxAdapter(child: SectionTitle('Les plus demandés')),
                   SliverToBoxAdapter(
                     child: SizedBox(
                       height: 292,
@@ -129,124 +130,185 @@ class _CatalogScreenState extends State<CatalogScreen> {
   }
 
   Widget _header(int cartCount, Session session) {
-    return Container(
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          colors: [AppConfig.green, Color(0xFF156B05)],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        borderRadius: BorderRadius.vertical(bottom: Radius.circular(28)),
-      ),
-      padding: EdgeInsets.fromLTRB(
-          16, MediaQuery.of(context).padding.top + 12, 16, 20),
+    return Padding(
+      padding: EdgeInsets.fromLTRB(20, MediaQuery.of(context).padding.top + 8, 12, 0),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(children: [
-            Container(
-              width: 46,
-              height: 46,
-              padding: const EdgeInsets.all(3),
-              decoration: BoxDecoration(
-                  color: Colors.white, borderRadius: BorderRadius.circular(12)),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(9),
-                child: Image.asset(AppConfig.logo, fit: BoxFit.cover),
-              ),
-            ),
-            const SizedBox(width: 12),
-            const Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(AppConfig.shopName,
-                      style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 20,
-                          fontWeight: FontWeight.w900,
-                          letterSpacing: 0.5)),
-                  Text(AppConfig.slogan,
-                      style: TextStyle(color: Colors.white70, fontSize: 12.5)),
-                ],
-              ),
-            ),
+            Image.asset(AppConfig.logo, width: 84, height: 62, fit: BoxFit.contain,
+                semanticLabel: AppConfig.shopName),
+            const Spacer(),
             if (session.isGuest)
               const LoginChip()
             else
               InboxBell(
                 uid: session.uid,
                 seenAt: session.user?.inboxSeenAt,
-                color: Colors.white,
+                color: AppConfig.black,
               ),
-            IconButton(
-              onPressed: _openCart,
-              icon: Badge(
-                isLabelVisible: cartCount > 0,
-                label: Text('$cartCount'),
-                backgroundColor: Colors.black,
-                child: const Icon(Icons.shopping_bag_outlined,
-                    color: Colors.white, size: 28),
+            const SizedBox(width: 4),
+            Material(
+              color: AppConfig.black,
+              shape: const CircleBorder(),
+              child: IconButton(
+                tooltip: 'Panier',
+                onPressed: _openCart,
+                icon: Badge(
+                  isLabelVisible: cartCount > 0,
+                  label: Text('$cartCount'),
+                  backgroundColor: AppConfig.green,
+                  child: const Icon(Icons.shopping_bag_outlined, color: Colors.white, size: 22),
+                ),
               ),
             ),
+            const SizedBox(width: 8),
           ]),
-          const SizedBox(height: 14),
-          Text('${greetUser(session.user?.name ?? '')} 👋',
-              style: const TextStyle(
-                  color: Colors.white, fontSize: 22, fontWeight: FontWeight.w800)),
-          const Text('Que pouvons-nous faire pour vous aujourd\'hui ?',
-              style: TextStyle(color: Colors.white70, fontSize: 13.5)),
-          const SizedBox(height: 10),
-          if (session.shops.isNotEmpty) ...[
+          const SizedBox(height: 6),
+          Text('${greetUser(session.user?.name ?? '')},',
+              style: const TextStyle(color: AppConfig.muted, fontSize: 14)),
+          const SizedBox(height: 2),
+          const Text('Qu\'allons-nous créer pour vous ?',
+              style: TextStyle(
+                  fontFamily: AppConfig.headFont,
+                  fontSize: 22,
+                  height: 1.2,
+                  fontWeight: FontWeight.w800,
+                  color: AppConfig.black)),
+          if (session.shops.length > 1) ...[
+            const SizedBox(height: 6),
             InkWell(
               onTap: () => Navigator.of(context).push(MaterialPageRoute(
                   builder: (_) => const ShopPickerScreen())),
               child: Row(mainAxisSize: MainAxisSize.min, children: [
-                const Icon(Icons.place_rounded, color: Colors.white70, size: 16),
+                const Icon(Icons.place_rounded, color: AppConfig.green, size: 16),
                 const SizedBox(width: 4),
                 Flexible(
                   child: Text(
-                    session.clientShopId.isEmpty
-                        ? 'Choisir ma boutique'
-                        : session.myShop.name,
+                    session.clientShopId.isEmpty ? 'Choisir ma boutique' : session.myShop.name,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                        color: Colors.white, fontWeight: FontWeight.w700),
+                    style: const TextStyle(color: AppConfig.black, fontWeight: FontWeight.w700),
                   ),
                 ),
-                const Icon(Icons.expand_more, color: Colors.white70),
+                const Icon(Icons.expand_more, color: AppConfig.muted),
               ]),
             ),
-            const SizedBox(height: 10),
           ],
-          TextField(
-            controller: _search,
-            onChanged: (v) => setState(() => _query = v),
-            textInputAction: TextInputAction.search,
-            decoration: InputDecoration(
-              hintText: 'Que recherchez-vous ?',
-              prefixIcon: const Icon(Icons.search),
-              suffixIcon: _query.isEmpty
-                  ? null
-                  : IconButton(
-                      icon: const Icon(Icons.close),
-                      onPressed: () => setState(() {
-                        _query = '';
-                        _search.clear();
-                      }),
-                    ),
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(16),
-                borderSide: BorderSide.none,
+          const SizedBox(height: 14),
+          Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: TextField(
+              controller: _search,
+              onChanged: (v) => setState(() => _query = v),
+              textInputAction: TextInputAction.search,
+              decoration: InputDecoration(
+                hintText: 'Tee-shirts, cartes, bâches…',
+                prefixIcon: const Icon(Icons.search, color: AppConfig.muted),
+                suffixIcon: _query.isEmpty
+                    ? null
+                    : IconButton(
+                        icon: const Icon(Icons.close),
+                        onPressed: () => setState(() {
+                          _query = '';
+                          _search.clear();
+                        }),
+                      ),
+                fillColor: const Color(0xFFF4F6F4),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(26),
+                  borderSide: BorderSide.none,
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(26),
+                  borderSide: BorderSide.none,
+                ),
+                contentPadding: const EdgeInsets.symmetric(vertical: 14),
               ),
-              enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(16),
-                borderSide: BorderSide.none,
-              ),
-              contentPadding: const EdgeInsets.symmetric(vertical: 14),
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  /// Grande carte de marque : vert du logo, courbe noire, « MULTI PRESTATIONS ».
+  Widget _hero() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(24),
+        child: Container(
+          height: 180,
+          decoration: const BoxDecoration(
+            gradient: LinearGradient(
+              colors: [AppConfig.green, AppConfig.deepGreen, AppConfig.brightGreen],
+              stops: [0, 0.55, 1],
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+            ),
+          ),
+          child: Stack(children: [
+            // La courbe noire du logo.
+            Positioned(
+              right: -150,
+              bottom: -200,
+              child: Container(
+                width: 330,
+                height: 330,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: Border.all(color: AppConfig.black, width: 34),
+                ),
+              ),
+            ),
+            Positioned(
+              right: -166,
+              bottom: -182,
+              child: Container(
+                width: 330,
+                height: 330,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: Border.all(color: Colors.white.withValues(alpha: 0.5), width: 3),
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.all(20),
+              child: SizedBox(
+                width: 220,
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  const Text('MULTI PRESTATIONS',
+                      style: TextStyle(
+                          fontFamily: AppConfig.headFont,
+                          color: Colors.white,
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 2)),
+                  const SizedBox(height: 8),
+                  const Text('Votre image, imprimée avec soin.',
+                      style: TextStyle(
+                          fontFamily: AppConfig.headFont,
+                          color: Colors.white,
+                          fontSize: 21,
+                          height: 1.15,
+                          fontWeight: FontWeight.w800)),
+                  const Spacer(),
+                  ElevatedButton.icon(
+                    style: ElevatedButton.styleFrom(
+                        minimumSize: const Size(0, 42),
+                        padding: const EdgeInsets.symmetric(horizontal: 18)),
+                    onPressed: () => Navigator.of(context)
+                        .push(MaterialPageRoute(builder: (_) => const CustomRequestScreen())),
+                    icon: const Icon(Icons.arrow_forward_rounded, size: 18),
+                    iconAlignment: IconAlignment.end,
+                    label: const Text('Commander'),
+                  ),
+                ]),
+              ),
+            ),
+          ]),
+        ),
       ),
     );
   }
@@ -267,17 +329,17 @@ class _CatalogScreenState extends State<CatalogScreen> {
                   child: Column(children: [
                     AnimatedContainer(
                       duration: const Duration(milliseconds: 200),
-                      width: 58,
-                      height: 58,
+                      width: 60,
+                      height: 60,
                       decoration: BoxDecoration(
-                        color: _type == e.key ? AppConfig.green : Colors.white,
-                        borderRadius: BorderRadius.circular(18),
-                        border: Border.all(color: const Color(0xFFE0E6DC)),
+                        color: _type == e.key ? AppConfig.green : const Color(0xFFF1F8EE),
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                            color: _type == e.key ? AppConfig.green : const Color(0xFFCFE9C6),
+                            width: 1.5),
                       ),
                       child: Icon(itemTypeIcons[e.key],
-                          color:
-                              _type == e.key ? Colors.white : AppConfig.green,
-                          size: 28),
+                          color: _type == e.key ? Colors.white : AppConfig.green, size: 26),
                     ),
                     const SizedBox(height: 6),
                     Text(e.value,

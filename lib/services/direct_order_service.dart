@@ -13,8 +13,33 @@ import 'notify_service.dart';
 import 'offline_queue.dart';
 import 'session.dart';
 
+/// Une ligne de commande : produit ou prestation, quantité, prix unitaire.
+class DirectLine {
+  String name;
+  int qty;
+  int unitPrice;
+  String productId; // article du stock, ou ''
+  DirectLine({this.name = '', this.qty = 1, this.unitPrice = 0, this.productId = ''});
+
+  int get total => qty * unitPrice;
+
+  Map<String, dynamic> toJson() =>
+      {'name': name, 'qty': qty, 'unitPrice': unitPrice, 'productId': productId};
+
+  static DirectLine fromJson(Map m) => DirectLine(
+        name: '${m['name'] ?? ''}',
+        qty: (m['qty'] as num?)?.toInt() ?? 1,
+        unitPrice: (m['unitPrice'] as num?)?.toInt() ?? 0,
+        productId: '${m['productId'] ?? ''}',
+      );
+}
+
 /// Une commande à créer (formulaire « Nouvelle commande directe »).
 class DirectOrderDraft {
+  /// Rendez-vous seul (essayage, devis, formation…), sans commande.
+  bool rdvOnly = false;
+  /// Produits et prestations (plusieurs lignes possibles).
+  List<DirectLine> lines = [];
   String source = 'boutique';
   String customerName = '';
   String phone = '';
@@ -45,6 +70,7 @@ class DirectOrderDraft {
         'dueTime': dueTime, 'appointment': appointment?.millisecondsSinceEpoch,
         'appointmentNote': appointmentNote, 'price': price, 'advance': advance,
         'payMethod': payMethod, 'delivery': delivery,
+        'rdvOnly': rdvOnly, 'lines': [for (final l in lines) l.toJson()],
       };
 
   static DirectOrderDraft fromJson(Map m) {
@@ -73,7 +99,9 @@ class DirectOrderDraft {
       ..price = (m['price'] as num?)?.toInt() ?? 0
       ..advance = (m['advance'] as num?)?.toInt() ?? 0
       ..payMethod = '${m['payMethod'] ?? 'especes'}'
-      ..delivery = '${m['delivery'] ?? 'retrait'}';
+      ..delivery = '${m['delivery'] ?? 'retrait'}'
+      ..rdvOnly = m['rdvOnly'] == true
+      ..lines = [for (final l in (m['lines'] as List?) ?? const []) DirectLine.fromJson(l as Map)];
   }
 }
 
@@ -184,7 +212,38 @@ class DirectOrders {
     final buyerId = await findAccount(shopId, f.phone);
     final custId = customerIdFor(shopId, f.phone);
     final b = Commerce.batch();
-    final status = f.appointment != null ? 'rdv' : 'recue';
+    final status = (f.rdvOnly || f.appointment != null) ? 'rdv' : 'recue';
+    final lines = f.lines.where((l) => l.name.trim().isNotEmpty && l.qty > 0).toList();
+    final items = lines.isNotEmpty
+        ? [
+            for (final l in lines)
+              OrderItem(
+                itemId: l.productId,
+                type: 'direct',
+                name: l.name.trim(),
+                price: l.unitPrice,
+                unit: 'pièce',
+                qty: l.qty,
+                fileUrl: '',
+                fileName: '',
+                note: '',
+              ).toMap(),
+          ]
+        : [
+            OrderItem(
+              itemId: '',
+              type: 'direct',
+              name: f.rdvOnly
+                  ? 'Rendez-vous — ${f.description}'.trim()
+                  : '${categoryLabel(f.category)} — ${f.description}'.trim(),
+              price: f.qty > 0 ? (f.price ~/ f.qty) : f.price,
+              unit: 'pièce',
+              qty: f.qty,
+              fileUrl: '',
+              fileName: '',
+              note: f.notes,
+            ).toMap(),
+          ];
     b.set(ref, {
       'shopId': shopId,
       'number': number,
@@ -203,20 +262,9 @@ class DirectOrders {
       'specs': f.specs,
       'notes': f.notes,
       'attachments': f.attachments,
-      'requiresProof': f.requiresProof,
-      'items': [
-        OrderItem(
-          itemId: '',
-          type: 'direct',
-          name: '${categoryLabel(f.category)} — ${f.description}'.trim(),
-          price: f.qty > 0 ? (f.price ~/ f.qty) : f.price,
-          unit: 'pièce',
-          qty: f.qty,
-          fileUrl: '',
-          fileName: '',
-          note: f.notes,
-        ).toMap(),
-      ],
+      'requiresProof': f.rdvOnly ? false : f.requiresProof,
+      'kind': f.rdvOnly ? 'rdv' : 'commande',
+      'items': items,
       'subtotal': f.price,
       'deliveryFee': 0,
       'total': f.price,
@@ -283,8 +331,11 @@ class DirectOrders {
     }
     NotifyService.toStaff(
       shopId: shopId,
-      title: 'Nouvelle commande directe $number',
-      body: '${f.customerName} • ${categoryLabel(f.category)}',
+      title: f.rdvOnly ? 'Nouveau rendez-vous $number' : 'Nouvelle commande directe $number',
+      body: f.rdvOnly && f.appointment != null
+          ? '${f.customerName} • ${f.appointment!.day}/${f.appointment!.month} à '
+              '${f.appointment!.hour.toString().padLeft(2, '0')}:${f.appointment!.minute.toString().padLeft(2, '0')}'
+          : '${f.customerName} • ${categoryLabel(f.category)}',
       data: {'type': 'order', 'orderId': ref.id},
     );
     if (buyerId.isNotEmpty) {
@@ -292,7 +343,9 @@ class DirectOrders {
         uid: buyerId,
         kind: 'orders',
         title: 'AÏCHA SERVICES',
-        body: 'Commande $number enregistrée. Suivez-la dans l\'application.',
+        body: f.rdvOnly
+            ? 'Rendez-vous $number enregistré. Nous vous rappellerons la veille.'
+            : 'Commande $number enregistrée. Suivez-la dans l\'application.',
         data: {'type': 'order', 'orderId': ref.id},
       );
     }

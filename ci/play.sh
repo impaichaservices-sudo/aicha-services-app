@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Version Play Store (fichier .aab) : Flutter récent (Android 16 / API 36),
-# sans mise à jour intégrée ni autorisations refusées par Google.
+# sans mise à jour intégrée ni autorisations refusées par Google
+# (photos et vidéos : le sélecteur de photos d'Android suffit, pas d'accès à toute la galerie).
 # Appelé par ci/build.sh ; un échec ici n'empêche PAS la version normale.
 set -eo pipefail
 BUILD="$1"
@@ -41,7 +42,7 @@ grep -n "flutter_webrtc" pubspec.yaml
 
 M=android/app/src/main/AndroidManifest.xml
 sed -i 's#<manifest xmlns:android="http://schemas.android.com/apk/res/android"#<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools"#' "$M"
-sed -i 's#<application#<uses-permission android:name="android.permission.INTERNET"/>\n    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" tools:node="remove"/>\n    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" tools:node="remove"/>\n    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" tools:node="remove"/>\n    <application#' "$M"
+sed -i 's#<application#<uses-permission android:name="android.permission.INTERNET"/>\n    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" tools:node="remove"/>\n    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" tools:node="remove"/>\n    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" tools:node="remove"/>\n    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" tools:node="remove"/>\n    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" tools:node="remove"/>\n    <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" tools:node="remove"/>\n    <application#' "$M"
 sed -i 's/android:label="aicha_services"/android:label="Aicha Services"/' "$M"
 
 echo "-- Clé d'envoi Play Store"

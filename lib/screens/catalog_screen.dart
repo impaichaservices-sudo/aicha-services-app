@@ -140,7 +140,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
                 semanticLabel: AppConfig.shopName),
             const Spacer(),
             if (session.isGuest)
-              const LoginChip()
+              const LoginChip(filled: true)
             else
               InboxBell(
                 uid: session.uid,

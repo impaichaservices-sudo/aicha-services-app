@@ -13,6 +13,13 @@ desc = ("Impression, personnalisation, sérigraphie et formation à Djidian-Kén
         "Commandez en ligne, suivez votre commande et discutez avec la boutique.")
 img = f"{site}/icon.png" if site else "icon.png"
 head = f"""
+  <script>if(location.protocol==='http:'&&location.hostname!=='localhost'){{location.replace('https:'+location.href.substring(5));}}</script>
+  <meta http-equiv="Content-Security-Policy" content="upgrade-insecure-requests">
+  <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
+  <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
+  <link rel="preconnect" href="https://identitytoolkit.googleapis.com" crossorigin>
+  <link rel="preload" href="main.dart.js" as="script">
+  <link rel="preload" href="icon.png" as="image">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#1E8B09">
   <meta property="og:type" content="website">

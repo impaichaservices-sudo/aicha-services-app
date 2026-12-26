@@ -107,6 +107,20 @@ echo "== 4. Dépendances et icône"
 flutter pub get
 dart run flutter_launcher_icons
 
+# « [site] » dans le message du dernier envoi : seulement le site et les
+# règles, sans nouvelle version de l'application (pas de mise à jour inutile
+# proposée aux clients).
+if git log -1 --format=%B | grep -q "\[site\]"; then
+  echo "== Site seulement : aucune nouvelle version de l'application"
+  BUILD=$LAST
+  gh release download "v$LAST" -p aicha-services-arm64.apk -p aicha-services.apk --clobber || true
+  echo "== 8. Site et boutique en ligne"
+  if ( bash ci/web.sh "$BUILD" ); then echo "Site à jour."; else echo "::warning::Le site n'a pas pu être mis à jour."; fi
+  echo "== 9. Règles Firebase et worker Cloudflare"
+  bash ci/deploy.sh || echo "::warning::Mise en ligne automatique incomplète (voir l'étape 9)."
+  exit 0
+fi
+
 echo "== 5. Vérification du code (informatif)"
 # Les vraies erreurs apparaissent dans le résumé (« Annotations »).
 flutter analyze --no-fatal-infos --no-fatal-warnings lib 2>&1 | tee analyze.log || true

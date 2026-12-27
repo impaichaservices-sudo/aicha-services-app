@@ -17,10 +17,25 @@ String _hm(TimeOfDay t) => '${t.hour.toString().padLeft(2, '0')}:${t.minute.toSt
 String _dmy(DateTime d) =>
     '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year}';
 
+/// Une ligne du formulaire : produit / prestation, quantité, prix unitaire.
+class _LineCtrl {
+  final name = TextEditingController();
+  final qty = TextEditingController(text: '1');
+  final price = TextEditingController();
+  String productId = '';
+  void dispose() {
+    name.dispose();
+    qty.dispose();
+    price.dispose();
+  }
+}
+
 /// « NOUVELLE COMMANDE DIRECTE » : client venu en boutique, appel, WhatsApp…
+/// ou rendez-vous seul (essayage, devis, formation…).
 class DirectOrderFormScreen extends StatefulWidget {
   final String shopId;
-  const DirectOrderFormScreen({super.key, required this.shopId});
+  final bool rdvOnly;
+  const DirectOrderFormScreen({super.key, required this.shopId, this.rdvOnly = false});
 
   @override
   State<DirectOrderFormScreen> createState() => _DirectOrderFormScreenState();
@@ -39,7 +54,10 @@ class _DirectOrderFormScreenState extends State<DirectOrderFormScreen> {
   final _advance = TextEditingController();
   final _rdvNote = TextEditingController();
   final _spec = <String, TextEditingController>{};
+  final _lines = <_LineCtrl>[];
+  bool _priceEdited = false; // prix total modifié à la main (remise)
   late final Stream<List<Customer>> _customers = Commerce.customersOf(widget.shopId);
+  late final Stream<List<Product>> _products = Commerce.productsOf(widget.shopId);
   late final String _uploadId = Db.orders.doc().id; // identifiant choisi d'avance (fichiers)
   bool _saving = false;
   bool _uploading = false;
@@ -48,8 +66,49 @@ class _DirectOrderFormScreenState extends State<DirectOrderFormScreen> {
   @override
   void initState() {
     super.initState();
-    _f.due = DateTime.now().add(const Duration(days: 2));
-    _f.dueTime = '17:00';
+    _f.rdvOnly = widget.rdvOnly;
+    if (_f.rdvOnly) {
+      _f.source = 'rdv';
+      _f.requiresProof = false;
+    } else {
+      _f.due = DateTime.now().add(const Duration(days: 2));
+      _f.dueTime = '17:00';
+    }
+  }
+
+  @override
+  void dispose() {
+    for (final l in _lines) {
+      l.dispose();
+    }
+    super.dispose();
+  }
+
+  int get _linesTotal =>
+      _lines.fold(0, (t, l) => t + (_int(l.qty.text) == 0 ? 0 : _int(l.qty.text)) * _int(l.price.text));
+
+  /// Le prix total suit les lignes, sauf s'il a été modifié à la main.
+  void _syncPrice() {
+    if (_lines.isNotEmpty && !_priceEdited) _price.text = '$_linesTotal';
+    setState(() {});
+  }
+
+  void _addLine({String name = '', int price = 0, String productId = ''}) {
+    final l = _LineCtrl()..productId = productId;
+    l.name.text = name;
+    if (price > 0) l.price.text = '$price';
+    setState(() => _lines.add(l));
+    _syncPrice();
+  }
+
+  Future<void> _pickProduct(List<Product> all) async {
+    final p = await showModalBottomSheet<Product>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (_) => _ProductPicker(all: all),
+    );
+    if (p != null) _addLine(name: p.name, price: p.sellPrice, productId: p.id);
   }
 
   TextEditingController _specCtrl(String k) => _spec.putIfAbsent(k, () => TextEditingController());
@@ -112,12 +171,15 @@ class _DirectOrderFormScreenState extends State<DirectOrderFormScreen> {
 
   Future<void> _save(Session s) async {
     final messenger = ScaffoldMessenger.of(context);
+    final hasLines = _lines.any((l) => l.name.text.trim().isNotEmpty);
     final missing = [
       if (_name.text.trim().isEmpty) 'nom du client',
       if (DirectOrders.digits(_phone.text).length < 8) 'téléphone',
-      if (_desc.text.trim().isEmpty) 'description',
-      if (_f.due == null) 'date de livraison',
-      if (_f.dueTime.isEmpty) 'heure de livraison',
+      if (_f.rdvOnly && _desc.text.trim().isEmpty) 'motif du rendez-vous',
+      if (_f.rdvOnly && _f.appointment == null) 'date et heure du rendez-vous',
+      if (!_f.rdvOnly && _desc.text.trim().isEmpty && !hasLines) 'description ou au moins un produit',
+      if (!_f.rdvOnly && _f.due == null) 'date de livraison',
+      if (!_f.rdvOnly && _f.dueTime.isEmpty) 'heure de livraison',
     ];
     if (missing.isNotEmpty) {
       messenger.showSnackBar(SnackBar(content: Text('À remplir : ${missing.join(', ')}.')));
@@ -140,6 +202,16 @@ class _DirectOrderFormScreenState extends State<DirectOrderFormScreen> {
       ..price = price
       ..advance = advance
       ..appointmentNote = _rdvNote.text.trim()
+      ..lines = [
+        for (final l in _lines)
+          if (l.name.text.trim().isNotEmpty)
+            DirectLine(
+              name: l.name.text.trim(),
+              qty: _int(l.qty.text) == 0 ? 1 : _int(l.qty.text),
+              unitPrice: _int(l.price.text),
+              productId: l.productId,
+            ),
+      ]
       ..specs = {
         for (final k in directCategories[_f.category]!.fields)
           if ((_spec[k]?.text.trim() ?? '').isNotEmpty) k: _spec[k]!.text.trim(),
@@ -148,8 +220,10 @@ class _DirectOrderFormScreenState extends State<DirectOrderFormScreen> {
     try {
       final id = await DirectOrders.create(s, widget.shopId, _f, id: _uploadId);
       if (!mounted) return;
-      messenger.showSnackBar(const SnackBar(
-          content: Text('Commande enregistrée ✅ (envoyée dès que la connexion est là).')));
+      messenger.showSnackBar(SnackBar(
+          content: Text(_f.rdvOnly
+              ? 'Rendez-vous enregistré ✅'
+              : 'Commande enregistrée ✅ (envoyée dès que la connexion est là).')));
       Navigator.of(context).pushReplacement(MaterialPageRoute(
           builder: (_) => AdminOrderDetailScreen(orderId: id, me: s.me)));
     } catch (e) {
@@ -175,6 +249,111 @@ class _DirectOrderFormScreenState extends State<DirectOrderFormScreen> {
         ),
       );
 
+  /// Rendez-vous seul : motif, date et heure, observations.
+  Widget _rdvSection() => _section('Rendez-vous', Icons.event_available_rounded, [
+        TextField(
+          controller: _desc,
+          decoration: const InputDecoration(
+              labelText: 'Motif *', hintText: 'Essayage, devis, prise de mesures, formation…'),
+        ),
+        const SizedBox(height: 8),
+        OutlinedButton.icon(
+          style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+          onPressed: () async {
+            final d = await _date(_f.appointment, first: DateTime.now().subtract(const Duration(days: 1)));
+            if (d == null || !mounted) return;
+            final t = await _time('10:00');
+            setState(() => _f.appointment = DateTime(d.year, d.month, d.day, t?.hour ?? 10, t?.minute ?? 0));
+          },
+          icon: const Icon(Icons.event_rounded),
+          label: Text(_f.appointment == null
+              ? 'Date et heure du rendez-vous *'
+              : 'Le ${_dmy(_f.appointment!)} à ${_hm(TimeOfDay.fromDateTime(_f.appointment!))}'),
+        ),
+        TextField(
+          controller: _rdvNote,
+          maxLines: 2,
+          decoration: const InputDecoration(labelText: 'Observations (facultatif)'),
+        ),
+        const SizedBox(height: 6),
+        const Text('Le client avec un compte reçoit un rappel la veille.',
+            style: TextStyle(fontSize: 12.5, color: Colors.black54)),
+      ]);
+
+  /// Produits et prestations : plusieurs lignes, quantité et prix unitaire.
+  Widget _linesSection() => _section('Produits et prestations', Icons.inventory_2_rounded, [
+        for (var i = 0; i < _lines.length; i++)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Expanded(
+                flex: 5,
+                child: TextField(
+                  controller: _lines[i].name,
+                  decoration: InputDecoration(labelText: 'Article ${i + 1}', isDense: true),
+                  onChanged: (_) => setState(() {}),
+                ),
+              ),
+              const SizedBox(width: 6),
+              SizedBox(
+                width: 56,
+                child: TextField(
+                  controller: _lines[i].qty,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(labelText: 'Qté', isDense: true),
+                  onChanged: (_) => _syncPrice(),
+                ),
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                flex: 3,
+                child: TextField(
+                  controller: _lines[i].price,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(labelText: 'Prix unit.', isDense: true),
+                  onChanged: (_) => _syncPrice(),
+                ),
+              ),
+              IconButton(
+                tooltip: 'Retirer',
+                icon: const Icon(Icons.close_rounded),
+                onPressed: () {
+                  final l = _lines.removeAt(i);
+                  l.dispose();
+                  _syncPrice();
+                },
+              ),
+            ]),
+          ),
+        if (_lines.isNotEmpty)
+          Align(
+            alignment: Alignment.centerRight,
+            child: Text('Total des lignes : ${fcfa(_linesTotal)}',
+                style: const TextStyle(fontWeight: FontWeight.w800)),
+          ),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          OutlinedButton.icon(
+            onPressed: () => _addLine(),
+            icon: const Icon(Icons.add_rounded),
+            label: const Text('Ajouter une ligne'),
+          ),
+          StreamBuilder<List<Product>>(
+            stream: _products,
+            builder: (context, ps) => OutlinedButton.icon(
+              onPressed: (ps.data ?? const []).isEmpty ? null : () => _pickProduct(ps.data!),
+              icon: const Icon(Icons.inventory_rounded),
+              label: const Text('Choisir dans le stock'),
+            ),
+          ),
+        ]),
+        if (_lines.isEmpty)
+          const Padding(
+            padding: EdgeInsets.only(top: 6),
+            child: Text('Facultatif : sans ligne, décrivez simplement le travail plus bas.',
+                style: TextStyle(fontSize: 12.5, color: Colors.black54)),
+          ),
+      ]);
+
   @override
   Widget build(BuildContext context) {
     final s = sessionOf(context);
@@ -182,9 +361,9 @@ class _DirectOrderFormScreenState extends State<DirectOrderFormScreen> {
     final price = _int(_price.text);
     final advance = _int(_advance.text);
     return Scaffold(
-      appBar: AppBar(title: const Text('Nouvelle commande directe')),
+      appBar: AppBar(title: Text(_f.rdvOnly ? 'Nouveau rendez-vous' : 'Nouvelle commande directe')),
       body: ListView(padding: const EdgeInsets.all(12), children: [
-        _section('Origine', Icons.call_received_rounded, [
+        if (!_f.rdvOnly) _section('Origine', Icons.call_received_rounded, [
           Wrap(spacing: 6, runSpacing: 6, children: [
             for (final e in directSources.entries)
               ChoiceChip(
@@ -221,17 +400,21 @@ class _DirectOrderFormScreenState extends State<DirectOrderFormScreen> {
             ),
           TextField(controller: _company, decoration: const InputDecoration(labelText: 'Entreprise (facultatif)')),
           TextField(controller: _address, decoration: const InputDecoration(labelText: 'Adresse (facultatif)')),
-          const SizedBox(height: 6),
-          SegmentedButton<String>(
-            segments: const [
-              ButtonSegment(value: 'retrait', label: Text('Retrait en boutique')),
-              ButtonSegment(value: 'livraison', label: Text('Livraison')),
-            ],
-            selected: {_f.delivery},
-            onSelectionChanged: (v) => setState(() => _f.delivery = v.first),
-          ),
+          if (!_f.rdvOnly) ...[
+            const SizedBox(height: 6),
+            SegmentedButton<String>(
+              segments: const [
+                ButtonSegment(value: 'retrait', label: Text('Retrait en boutique')),
+                ButtonSegment(value: 'livraison', label: Text('Livraison')),
+              ],
+              selected: {_f.delivery},
+              onSelectionChanged: (v) => setState(() => _f.delivery = v.first),
+            ),
+          ],
         ]),
-        _section('Commande', Icons.design_services_rounded, [
+        if (_f.rdvOnly) _rdvSection(),
+        if (!_f.rdvOnly) _linesSection(),
+        if (!_f.rdvOnly) _section('Commande', Icons.design_services_rounded, [
           Wrap(spacing: 6, runSpacing: 6, children: [
             for (final e in directCategories.entries)
               ChoiceChip(
@@ -247,13 +430,15 @@ class _DirectOrderFormScreenState extends State<DirectOrderFormScreen> {
           TextField(
             controller: _desc,
             maxLines: 3,
-            decoration: const InputDecoration(labelText: 'Description détaillée *'),
+            decoration: InputDecoration(
+                labelText: _lines.isEmpty ? 'Description détaillée *' : 'Description du travail (facultatif)'),
           ),
-          TextField(
-            controller: _qty,
-            keyboardType: TextInputType.number,
-            decoration: const InputDecoration(labelText: 'Quantité'),
-          ),
+          if (_lines.isEmpty)
+            TextField(
+              controller: _qty,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(labelText: 'Quantité'),
+            ),
           for (final k in cat.fields)
             TextField(
               controller: _specCtrl(k),
@@ -306,7 +491,7 @@ class _DirectOrderFormScreenState extends State<DirectOrderFormScreen> {
             ),
           ]),
         ]),
-        _section('Planification (obligatoire)', Icons.event_rounded, [
+        if (!_f.rdvOnly) _section('Planification (obligatoire)', Icons.event_rounded, [
           ListTile(
             contentPadding: EdgeInsets.zero,
             leading: const Icon(Icons.call_received_rounded),
@@ -358,12 +543,20 @@ class _DirectOrderFormScreenState extends State<DirectOrderFormScreen> {
           if (_f.appointment != null)
             TextField(controller: _rdvNote, decoration: const InputDecoration(labelText: 'Observations du rendez-vous')),
         ]),
-        _section('Paiement', Icons.payments_rounded, [
+        if (!_f.rdvOnly) _section('Paiement', Icons.payments_rounded, [
           TextField(
             controller: _price,
             keyboardType: TextInputType.number,
-            decoration: const InputDecoration(labelText: 'Prix total', suffixText: 'FCFA'),
-            onChanged: (_) => setState(() {}),
+            decoration: InputDecoration(
+              labelText: 'Prix total',
+              suffixText: 'FCFA',
+              helperText: _lines.isEmpty
+                  ? null
+                  : (_priceEdited
+                      ? 'Modifié à la main (total des lignes : ${fcfa(_linesTotal)})'
+                      : 'Calculé à partir des lignes — modifiable pour une remise'),
+            ),
+            onChanged: (_) => setState(() => _priceEdited = _lines.isNotEmpty),
           ),
           TextField(
             controller: _advance,
@@ -394,7 +587,9 @@ class _DirectOrderFormScreenState extends State<DirectOrderFormScreen> {
           style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(54)),
           onPressed: _saving ? null : () => _save(s),
           icon: const Icon(Icons.save_rounded),
-          label: Text(_saving ? 'Enregistrement…' : 'ENREGISTRER LA COMMANDE'),
+          label: Text(_saving
+              ? 'Enregistrement…'
+              : (_f.rdvOnly ? 'ENREGISTRER LE RENDEZ-VOUS' : 'ENREGISTRER LA COMMANDE')),
         ),
         const SizedBox(height: 30),
       ]),
@@ -439,6 +634,53 @@ class _CustomerPickerState extends State<_CustomerPicker> {
                   title: Text(c.name.isEmpty ? c.phone : c.name),
                   subtitle: Text(c.phone),
                   onTap: () => Navigator.pop(context, c),
+                ),
+            ]),
+          ),
+        ]),
+      ),
+    );
+  }
+}
+
+class _ProductPicker extends StatefulWidget {
+  final List<Product> all;
+  const _ProductPicker({required this.all});
+
+  @override
+  State<_ProductPicker> createState() => _ProductPickerState();
+}
+
+class _ProductPickerState extends State<_ProductPicker> {
+  String _q = '';
+
+  @override
+  Widget build(BuildContext context) {
+    final l = widget.all
+        .where((p) => _q.isEmpty || '${p.name} ${p.ref} ${p.category}'.toLowerCase().contains(_q))
+        .take(80)
+        .toList();
+    return SafeArea(
+      child: SizedBox(
+        height: MediaQuery.of(context).size.height * 0.75,
+        child: Column(children: [
+          Padding(
+            padding: const EdgeInsets.all(12),
+            child: TextField(
+              autofocus: true,
+              decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'Chercher un article'),
+              onChanged: (v) => setState(() => _q = v.trim().toLowerCase()),
+            ),
+          ),
+          Expanded(
+            child: ListView(children: [
+              for (final p in l)
+                ListTile(
+                  leading: const Icon(Icons.inventory_2_outlined),
+                  title: Text(p.name),
+                  subtitle: Text('Stock : ${p.stock} ${p.unit}'),
+                  trailing: Text(fcfa(p.sellPrice), style: const TextStyle(fontWeight: FontWeight.w800)),
+                  onTap: () => Navigator.pop(context, p),
                 ),
             ]),
           ),

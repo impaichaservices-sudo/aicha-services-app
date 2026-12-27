@@ -10,3 +10,7 @@ keep_vars = true
 # Intelligence artificielle (modèles de documents)
 [ai]
 binding = "AI"
+
+# Rappels automatiques : chaque jour à 17 h (heure du Mali = UTC).
+[triggers]
+crons = ["0 17 * * *"]

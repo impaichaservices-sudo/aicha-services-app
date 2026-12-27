@@ -37,6 +37,7 @@ import '../commerce/sales_screen.dart';
 import '../commerce/templates_screen.dart';
 import '../direct/direct_order_form.dart';
 import '../direct/direct_orders_screen.dart';
+import '../direct/day_board_screen.dart';
 import '../inbox_screen.dart';
 import '../reviews_screen.dart';
 import '../work_list_screen.dart';
@@ -558,6 +559,12 @@ class _StaffHomeScreenState extends State<StaffHomeScreen> {
                     if (!boss) MyGoalCard(shopId: _shopId),
                     const SizedBox(height: 4),
                     _section('Commandes', [
+                      if (DirectOrders.canCreate(s, _shopId) || s.can('status'))
+                        _Fn(Icons.today_rounded, 'Tableau du jour', const Color(0xFF111111),
+                            () => _push(DayBoardScreen(shopId: _shopId))),
+                      if (DirectOrders.canCreate(s, _shopId))
+                        _Fn(Icons.event_available_rounded, 'Nouveau RDV', const Color(0xFF3949AB),
+                            () => _push(DirectOrderFormScreen(shopId: _shopId, rdvOnly: true))),
                       _Fn(Icons.receipt_long_rounded, 'Commandes', const Color(0xFF1565C0),
                           () => _orders_(s, 'a_traiter'), badge: nouvelles),
                       _Fn(Icons.task_alt_rounded, 'Mes travaux', const Color(0xFFE65100),

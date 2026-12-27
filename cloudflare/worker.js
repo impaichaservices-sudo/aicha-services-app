@@ -18,6 +18,11 @@ const CORS = {
 };
 
 export default {
+  // Chaque soir (voir wrangler.toml) : rappel des rendez-vous du lendemain.
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(runReminders(env).catch((e) => console.log('rappels : ' + e.message)));
+  },
+
   async fetch(req, env, ctx) {
     if (req.method === 'OPTIONS') return new Response(null, { headers: CORS });
     if (req.method === 'GET') {
@@ -470,4 +475,89 @@ async function send(access, projectId, message) {
     body: JSON.stringify({ message }),
   });
   return r.ok ? 1 : 0;
+}
+
+// ---------- Rappels automatiques des rendez-vous (tâche planifiée) ----------
+// Les rendez-vous de demain (heure du Mali = UTC) : notification au client qui a
+// un compte (une seule fois, champ reminderSentAt), et un récapitulatif à l'équipe.
+async function runReminders(env) {
+  if (!env.SERVICE_ACCOUNT) return;
+  const sa = JSON.parse(env.SERVICE_ACCOUNT);
+  const projectId = sa.project_id;
+  const access = await getAccessToken(sa);
+  const now = new Date();
+  const start = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1);
+  const end = start + 24 * 3600 * 1000;
+  const r = await fetch(
+    `https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents:runQuery`,
+    {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${access}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        structuredQuery: {
+          from: [{ collectionId: 'orders' }],
+          where: {
+            compositeFilter: {
+              op: 'AND',
+              filters: [
+                { fieldFilter: { field: { fieldPath: 'appointmentAt' }, op: 'GREATER_THAN_OR_EQUAL', value: { integerValue: String(start) } } },
+                { fieldFilter: { field: { fieldPath: 'appointmentAt' }, op: 'LESS_THAN', value: { integerValue: String(end) } } },
+              ],
+            },
+          },
+          limit: 300,
+        },
+      }),
+    }
+  );
+  if (!r.ok) throw new Error('lecture des rendez-vous impossible (' + r.status + ')');
+  const rows = await r.json();
+  const perShop = {};
+  for (const row of rows) {
+    if (!row.document) continue;
+    const o = fields(row.document);
+    if (o.status === 'livree' || o.status === 'annulee') continue;
+    const shop = o.shopId || 'main';
+    perShop[shop] = (perShop[shop] || 0) + 1;
+    if (o.reminderSentAt || !o.buyerId) continue;
+    const at = new Date(Number(o.appointmentAt));
+    const hm = String(at.getUTCHours()).padStart(2, '0') + ':' + String(at.getUTCMinutes()).padStart(2, '0');
+    const userDoc = await getDoc(access, projectId, `users/${o.buyerId}`);
+    if (userDoc) {
+      const user = fields(userDoc);
+      const prefs = user.notif || {};
+      if (prefs.orders !== false) {
+        const tokens = Array.isArray(user.fcmTokens) ? user.fcmTokens.slice(-10) : [];
+        const orderId = row.document.name.split('/').pop();
+        for (const token of tokens) {
+          await send(access, projectId, {
+            token,
+            notification: {
+              title: 'Rappel : rendez-vous demain',
+              body: cut(`Demain à ${hm} chez AÏCHA SERVICES${o.description ? ' — ' + o.description : ''}.`, 300),
+            },
+            data: { type: 'order', orderId },
+            android: { priority: 'high', notification: { sound: 'default' } },
+          });
+        }
+      }
+    }
+    // Marquer le rappel comme envoyé (le compte de service passe outre les règles).
+    await fetch(
+      `https://firestore.googleapis.com/v1/${row.document.name}?updateMask.fieldPaths=reminderSentAt`,
+      {
+        method: 'PATCH',
+        headers: { Authorization: `Bearer ${access}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ fields: { reminderSentAt: { integerValue: String(Date.now()) } } }),
+      }
+    );
+  }
+  for (const [shop, n] of Object.entries(perShop)) {
+    await send(access, projectId, {
+      notification: { title: 'Rendez-vous de demain', body: `${n} rendez-vous prévu(s) demain. Ouvrez le Tableau du jour.` },
+      data: { type: 'calendar' },
+      android: { priority: 'high', notification: { sound: 'default' } },
+      condition: `'staff_${topicSafe(shop)}' in topics`,
+    });
+  }
 }

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Version Play Store (fichier .aab) : Flutter récent (Android 16 / API 36),
-# sans mise à jour intégrée ni autorisations refusées par Google.
+# sans mise à jour intégrée ni autorisations refusées par Google
+# (photos et vidéos : le sélecteur de photos d'Android suffit, pas d'accès à toute la galerie).
 # Appelé par ci/build.sh ; un échec ici n'empêche PAS la version normale.
 set -eo pipefail
 BUILD="$1"
@@ -8,6 +9,9 @@ ROOT="$(pwd)"
 WORK=/tmp/play-build
 
 echo "-- Flutter récent (canal stable)"
+if [ -n "${FLUTTER_VERSION:-}" ] && flutter --version 2>/dev/null | grep -q "Flutter $FLUTTER_VERSION "; then
+  echo "Flutter $FLUTTER_VERSION déjà installé : réutilisé."
+else
 J=$(curl -fsSL https://storage.googleapis.com/flutter_infra_release/releases/releases_linux.json)
 ARCHIVE=$(printf '%s' "$J" | python3 -c "
 import json,sys
@@ -18,6 +22,7 @@ rm -rf /tmp/fl && mkdir -p /tmp/fl
 curl -fsSL "https://storage.googleapis.com/flutter_infra_release/releases/$ARCHIVE" | tar -xJ -C /tmp/fl
 git config --global --add safe.directory '*'
 export PATH="/tmp/fl/flutter/bin:$PATH"
+fi
 flutter --version
 
 echo "-- Projet Play Store"
@@ -37,7 +42,7 @@ grep -n "flutter_webrtc" pubspec.yaml
 
 M=android/app/src/main/AndroidManifest.xml
 sed -i 's#<manifest xmlns:android="http://schemas.android.com/apk/res/android"#<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools"#' "$M"
-sed -i 's#<application#<uses-permission android:name="android.permission.INTERNET"/>\n    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" tools:node="remove"/>\n    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" tools:node="remove"/>\n    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" tools:node="remove"/>\n    <application#' "$M"
+sed -i 's#<application#<uses-permission android:name="android.permission.INTERNET"/>\n    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" tools:node="remove"/>\n    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" tools:node="remove"/>\n    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" tools:node="remove"/>\n    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" tools:node="remove"/>\n    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" tools:node="remove"/>\n    <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" tools:node="remove"/>\n    <application#' "$M"
 sed -i 's/android:label="aicha_services"/android:label="Aicha Services"/' "$M"
 
 echo "-- Clé d'envoi Play Store"
@@ -108,7 +113,7 @@ DEFINES=(--dart-define=BUILD_NUMBER=$BUILD --dart-define=PLAY_STORE=true)
 for v in FIREBASE_API_KEY FIREBASE_APP_ID FIREBASE_SENDER_ID FIREBASE_PROJECT_ID FIREBASE_STORAGE_BUCKET; do
   if [ -n "${!v:-}" ]; then DEFINES+=("--dart-define=$v=${!v}"); fi
 done
-if ! flutter build appbundle --release --build-number=$BUILD "${DEFINES[@]}" 2>&1 | tee play.log; then
+if ! flutter build appbundle --release --build-number=$BUILD --obfuscate --split-debug-info=build/symbols "${DEFINES[@]}" 2>&1 | tee play.log; then
   grep -E "(Error|error):|^e: |What went wrong" -A2 play.log | grep -v "^--$" | grep -v "^Note:" \
     | head -25 | while IFS= read -r l; do echo "::error::PLAY $l"; done || true
   exit 1

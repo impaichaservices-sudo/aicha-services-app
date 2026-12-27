@@ -1,3 +1,4 @@
+import '../config.dart';
 import 'package:flutter/material.dart';
 
 import '../services/auth_service.dart';
@@ -50,20 +51,24 @@ Future<bool> requireLogin(BuildContext context, String reason) async {
 /// Petit bouton « Se connecter » en haut du catalogue.
 class LoginChip extends StatelessWidget {
   final Color color;
-  const LoginChip({super.key, this.color = Colors.white});
+  /// Bouton plein (vert) pour les en-têtes clairs.
+  final bool filled;
+  const LoginChip({super.key, this.color = Colors.white, this.filled = false});
 
   @override
   Widget build(BuildContext context) => TextButton.icon(
         style: TextButton.styleFrom(
-          foregroundColor: color,
-          padding: const EdgeInsets.symmetric(horizontal: 10),
+          foregroundColor: filled ? Colors.white : color,
+          backgroundColor: filled ? AppConfig.green : null,
+          padding: const EdgeInsets.symmetric(horizontal: 14),
           visualDensity: VisualDensity.compact,
-          side: BorderSide(color: color.withOpacity(0.6)),
+          side: filled ? BorderSide.none : BorderSide(color: color.withOpacity(0.6)),
           shape: const StadiumBorder(),
         ),
         onPressed: () => Navigator.of(context).push(MaterialPageRoute(
             builder: (_) => const AuthScreen(asPage: true))),
         icon: const Icon(Icons.person_outline, size: 18),
-        label: const Text('Se connecter', style: TextStyle(fontSize: 12.5)),
+        label: const Text('Se connecter',
+            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
       );
 }

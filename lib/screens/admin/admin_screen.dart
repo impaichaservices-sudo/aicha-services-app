@@ -7,6 +7,9 @@ import '../../services/db.dart';
 import '../../services/session.dart';
 import '../../utils.dart';
 import '../commerce/commerce_home_screen.dart';
+import '../direct/day_board_screen.dart';
+import '../direct/direct_order_form.dart';
+import '../direct/direct_orders_screen.dart';
 import 'admin_catalog_screen.dart';
 import 'admin_clients_screen.dart';
 import 'admin_conversations_screen.dart';
@@ -168,6 +171,10 @@ class _AdminScreenState extends State<AdminScreen> {
                     ),
                   ],
                   const SizedBox(height: 20),
+                  if (s.isSuper) ...[
+                    _quick(context, scope ?? (s.shops.isNotEmpty ? s.shops.first.id : 'main')),
+                    const SizedBox(height: 14),
+                  ],
                   if (s.isSuper)
                     _menu(Icons.storefront_rounded, 'Boutiques',
                         'Créer, modifier, désactiver',
@@ -273,6 +280,49 @@ class _AdminScreenState extends State<AdminScreen> {
         ),
       ),
     );
+  }
+
+  /// Accès rapide boutique : tableau du jour, commande, rendez-vous, calendrier.
+  Widget _quick(BuildContext context, String shopId) {
+    Widget tile(IconData icon, String label, Color color, Widget page) => Expanded(
+          child: InkWell(
+            borderRadius: BorderRadius.circular(16),
+            onTap: () => _push(page),
+            child: Container(
+              padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 6),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: const Color(0xFFE6EAE4)),
+              ),
+              child: Column(children: [
+                Icon(icon, color: color, size: 28),
+                const SizedBox(height: 6),
+                Text(label,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
+              ]),
+            ),
+          ),
+        );
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      const Text('Boutique', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
+      const SizedBox(height: 8),
+      Row(children: [
+        tile(Icons.today_rounded, 'Tableau\ndu jour', const Color(0xFF111111), DayBoardScreen(shopId: shopId)),
+        const SizedBox(width: 8),
+        tile(Icons.add_task_rounded, 'Nouvelle\ncommande', AppConfig.green, DirectOrderFormScreen(shopId: shopId)),
+        const SizedBox(width: 8),
+        tile(Icons.event_available_rounded, 'Nouveau\nRDV', const Color(0xFF3949AB),
+            DirectOrderFormScreen(shopId: shopId, rdvOnly: true)),
+      ]),
+      const SizedBox(height: 8),
+      Row(children: [
+        tile(Icons.storefront_rounded, 'Commandes\nboutique', const Color(0xFF2E7D32), DirectOrdersScreen(shopId: shopId)),
+        const SizedBox(width: 8),
+        tile(Icons.calendar_month_rounded, 'Calendrier', const Color(0xFF3949AB), DirectCalendarScreen(shopId: shopId)),
+      ]),
+    ]);
   }
 
   Widget _menu(IconData icon, String title, String subtitle, VoidCallback onTap,

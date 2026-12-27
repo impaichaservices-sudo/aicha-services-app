@@ -10,6 +10,7 @@ import '../../services/notify_service.dart';
 import '../../services/offline_queue.dart';
 import 'festive_settings_screen.dart';
 import 'crash_logs_screen.dart';
+import 'social_settings_screen.dart';
 
 /// Super Admin : paramètres généraux + fichiers (Cloudinary) + notifications.
 /// Responsable : réglages de sa boutique.
@@ -180,6 +181,18 @@ class _AdminSettingsScreenState extends State<AdminSettingsScreen> {
                         trailing: const Icon(Icons.chevron_right),
                         onTap: () => Navigator.push(context,
                             MaterialPageRoute(builder: (_) => const FestiveSettingsScreen())),
+                      ),
+                    ),
+                    _title('Réseaux sociaux'),
+                    Card(
+                      child: ListTile(
+                        leading: const Icon(Icons.share_rounded, color: Color(0xFF1877F2), size: 30),
+                        title: const Text('Facebook, TikTok, Instagram…',
+                            style: TextStyle(fontWeight: FontWeight.w800)),
+                        subtitle: const Text('Les boutons « Suivez-nous » de l\'accueil client'),
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: () => Navigator.push(context,
+                            MaterialPageRoute(builder: (_) => const SocialSettingsScreen())),
                       ),
                     ),
                     _title('Suivi de l\'application'),

@@ -1,6 +1,7 @@
 import '../services/direct_order_service.dart';
 import 'direct/direct_order_form.dart';
 import 'direct/direct_orders_screen.dart';
+import 'direct/day_board_screen.dart';
 import 'package:flutter/material.dart';
 
 import '../config.dart';
@@ -219,9 +220,15 @@ class _AgentHomeScreenState extends State<AgentHomeScreen> {
                 _bigTile(Icons.task_alt_rounded, 'Mes travaux', const Color(0xFFE65100),
                     () => _push(WorkListScreen(shopId: _shopId, me: s.me)),
                     badge: urgent > 0 ? urgent : work.length),
+                if (DirectOrders.canCreate(s, _shopId) || s.can('status'))
+                  _bigTile(Icons.today_rounded, 'Tableau du jour', const Color(0xFF111111),
+                      () => _push(DayBoardScreen(shopId: _shopId))),
                 if (DirectOrders.canCreate(s, _shopId))
                   _bigTile(Icons.add_task_rounded, 'Nouvelle commande directe', const Color(0xFF1E8B09),
                       () => _push(DirectOrderFormScreen(shopId: _shopId))),
+                if (DirectOrders.canCreate(s, _shopId))
+                  _bigTile(Icons.event_available_rounded, 'Nouveau rendez-vous', const Color(0xFF3949AB),
+                      () => _push(DirectOrderFormScreen(shopId: _shopId, rdvOnly: true))),
                 if (DirectOrders.canCreate(s, _shopId) || s.can('status'))
                   _bigTile(Icons.storefront_rounded, 'Commandes directes', const Color(0xFF36BE19),
                       () => _push(DirectOrdersScreen(shopId: _shopId))),

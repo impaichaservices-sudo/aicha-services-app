@@ -32,8 +32,15 @@ class AppConfig {
   static const tagline = 'Impression • Personnalisation • Formation';
   static const logo = 'assets/logo.png';
 
-  // Couleurs du logo
-  static const green = Color(0xFF1E8B09);
+  // Couleurs du logo (vert un peu foncé pour rester lisible sur blanc)
+  static const green = Color(0xFF148A0E);
+  static const deepGreen = Color(0xFF0E7A12);
+  static const brightGreen = Color(0xFF3CC01E);
+  static const softGreen = Color(0xFFE3F4DD);
+  static const line = Color(0xFFECEFEC);
+  static const muted = Color(0xFF5E655F);
+  /// Police des titres (proche des lettres du logo).
+  static const headFont = 'Montserrat';
   static const lightGreen = Color(0xFF36BE19);
   static const paleGreen = Color(0xFFEAF6E5);
   static const black = Color(0xFF111111);

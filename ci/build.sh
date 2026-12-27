@@ -7,6 +7,24 @@
 # FIREBASE_* (facultatives : l'application a des valeurs par défaut).
 set -euo pipefail
 
+echo "== 0. Flutter récent (même version pour le téléphone, le site et le Play Store)"
+# Android 16 (API 36) : exigé par Google Play pour toute nouvelle version.
+export FLUTTER_VERSION="${AICHA_FLUTTER:-3.50.4}"
+if ! flutter --version 2>/dev/null | grep -q "Flutter $FLUTTER_VERSION "; then
+  J=$(curl -fsSL https://storage.googleapis.com/flutter_infra_release/releases/releases_linux.json)
+  ARCHIVE=$(printf '%s' "$J" | FV="$FLUTTER_VERSION" python3 -c "
+import json,os,sys
+d=json.load(sys.stdin); v=os.environ['FV']
+print([r['archive'] for r in d['releases'] if r['version']==v and r['channel']=='stable'][0])")
+  echo "Archive : $ARCHIVE"
+  rm -rf /tmp/fl && mkdir -p /tmp/fl
+  curl -fsSL "https://storage.googleapis.com/flutter_infra_release/releases/$ARCHIVE" | tar -xJ -C /tmp/fl
+  git config --global --add safe.directory '*'
+  export PATH="/tmp/fl/flutter/bin:$PATH"
+fi
+flutter config --no-analytics >/dev/null 2>&1 || true
+flutter --version
+
 echo "== 1. Fichiers Android"
 if [ ! -d android ]; then
   flutter create --platforms=android --org ml.aichaservices --project-name aicha_services .
@@ -14,6 +32,18 @@ if [ ! -d android ]; then
 fi
 # Anciens fichiers inutiles (ne sont pas compilés, mais on nettoie)
 rm -f lib/services/storage_service.dart
+
+# Modules (plugins) compilés avec le SDK 36, comme l'application.
+if [ -f android/build.gradle.kts ] && ! grep -q 'compileSdkVersion"(36)' android/build.gradle.kts; then
+  { cat <<'KTS'
+subprojects {
+    afterEvaluate {
+        extensions.findByName("android")?.withGroovyBuilder { "compileSdkVersion"(36) }
+    }
+}
+KTS
+  cat android/build.gradle.kts; } > /tmp/root.kts && mv /tmp/root.kts android/build.gradle.kts
+fi
 
 MANIFEST=android/app/src/main/AndroidManifest.xml
 if ! grep -q 'android.permission.INTERNET' "$MANIFEST"; then
@@ -72,13 +102,23 @@ fi
 
 # Types de processeur inclus (variable AICHA_ABIS) : on retire les
 # fichiers des émulateurs (x86), inutiles sur les téléphones.
+# Lu dans le fichier android/aicha_abis.txt (réécrit avant chaque compilation) :
+# une variable d'environnement n'arrive pas toujours jusqu'à Gradle, qui garde
+# son processus d'une compilation à l'autre. Les bibliothèques des autres
+# processeurs sont en plus exclues du paquet (appels vidéo : 4 à 7 Mo chacune).
 if [ -f android/app/build.gradle ]; then
   cat >> android/app/build.gradle <<'GRADLE'
 
 android {
-    defaultConfig {
-        def abis = System.getenv('AICHA_ABIS')
-        if (abis) { ndk { abiFilters.addAll(abis.split(',') as List) } }
+    def abiFile = rootProject.file('aicha_abis.txt')
+    def abis = abiFile.exists() ? abiFile.text.trim().split(',') as List : []
+    if (abis) {
+        defaultConfig { ndk { abiFilters.clear(); abiFilters.addAll(abis) } }
+        packagingOptions {
+            ['armeabi-v7a', 'arm64-v8a', 'x86', 'x86_64'].findAll { !abis.contains(it) }.each {
+                exclude "lib/${it}/**"
+            }
+        }
     }
 }
 GRADLE
@@ -86,11 +126,36 @@ else
   cat >> android/app/build.gradle.kts <<'GRADLE'
 
 android {
-    defaultConfig {
-        System.getenv("AICHA_ABIS")?.let { a -> ndk { abiFilters.addAll(a.split(",")) } }
+    val abiFile = rootProject.file("aicha_abis.txt")
+    val abis = if (abiFile.exists()) abiFile.readText().trim().split(",").filter { it.isNotBlank() } else emptyList()
+    if (abis.isNotEmpty()) {
+        defaultConfig { ndk { abiFilters.clear(); abiFilters.addAll(abis) } }
+        packaging {
+            jniLibs {
+                listOf("armeabi-v7a", "arm64-v8a", "x86", "x86_64").filter { it !in abis }.forEach {
+                    excludes += "lib/$it/**"
+                }
+            }
+        }
     }
 }
 GRADLE
+fi
+
+# La vérification « lint » d'Android plante sur un module (image_picker) avec
+# les outils récents : désactivée pour la version finale (sans effet sur l'appli).
+if [ -f android/app/build.gradle.kts ]; then
+  printf '\nandroid {\n    lint {\n        checkReleaseBuilds = false\n        abortOnError = false\n    }\n}\n' >> android/app/build.gradle.kts
+else
+  printf '\nandroid {\n    lintOptions {\n        checkReleaseBuilds false\n        abortOnError false\n    }\n}\n' >> android/app/build.gradle
+fi
+
+# Bibliothèques internes compressées dans l'APK (outils récents : non
+# compressées par défaut, l'APK passait de 37 à 62 Mo).
+if [ -f android/app/build.gradle.kts ]; then
+  printf '\nandroid {\n    packaging {\n        jniLibs {\n            useLegacyPackaging = true\n        }\n    }\n}\n' >> android/app/build.gradle.kts
+else
+  printf '\nandroid {\n    packagingOptions {\n        jniLibs {\n            useLegacyPackaging true\n        }\n    }\n}\n' >> android/app/build.gradle
 fi
 
 echo "== 3. Numéro interne de version"
@@ -139,9 +204,10 @@ OUT=build/app/outputs/flutter-apk
 make_apk() { # $1 = plateformes, $2 = nom du fichier, $3 = types de processeur
   local ok=0
   export AICHA_ABIS="$3"
+  echo "$3" > android/aicha_abis.txt
   for i in 1 2; do
     if flutter build apk --release --target-platform "$1" \
-         --build-number=$BUILD "${DEFINES[@]}" 2>&1 | tee build.log; then ok=1; break; fi
+         --build-number=$BUILD --obfuscate --split-debug-info=build/symbols "${DEFINES[@]}" 2>&1 | tee build.log; then ok=1; break; fi
     # Afficher les erreurs dans le résumé (« Annotations »)
     grep -E "(Error|error):|^e: |What went wrong" -A2 build.log | grep -v "^Note:" | grep -v "^--$" \
       | head -25 | while IFS= read -r l; do echo "::error::$l"; done || true
@@ -154,6 +220,7 @@ make_apk() { # $1 = plateformes, $2 = nom du fichier, $3 = types de processeur
 make_apk android-arm64 aicha-services-arm64.apk arm64-v8a
 # Version universelle (tous les téléphones) : lien à partager
 make_apk android-arm,android-arm64 aicha-services.apk armeabi-v7a,arm64-v8a
+rm -f android/aicha_abis.txt
 
 echo "== 6c. Version Play Store (.aab) — facultative"
 if [ -n "${PLAY_UPLOAD_KEYSTORE:-}" ]; then
@@ -164,6 +231,19 @@ if [ -n "${PLAY_UPLOAD_KEYSTORE:-}" ]; then
   fi
 else
   echo "Version Play Store : secret PLAY_UPLOAD_KEYSTORE absent, étape ignorée."
+fi
+
+BRANCH="${GITHUB_REF_NAME:-main}"
+if [ "$BRANCH" != "main" ]; then
+  echo "== 7. VERSION D'ESSAI (branche $BRANCH) : pas envoyée aux clients"
+  FILES=(aicha-services.apk aicha-services-arm64.apk)
+  if [ -f aicha-services-play.aab ]; then FILES+=(aicha-services-play.aab); fi
+  gh release create "essai-v$BUILD" "${FILES[@]}" --prerelease \
+    --target "$(git rev-parse HEAD)" \
+    --title "ESSAI $BUILD ($BRANCH) — ne pas distribuer" \
+    --notes "Version d'essai construite avec Flutter $FLUTTER_VERSION. À installer sur un seul téléphone pour vérifier avant publication."
+  echo "Essai publié : essai-v$BUILD (le site et les règles ne sont pas touchés)"
+  exit 0
 fi
 
 echo "== 7. Publication pour les clients"

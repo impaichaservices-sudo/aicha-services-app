@@ -53,8 +53,14 @@ class _CommerceHomeScreenState extends State<CommerceHomeScreen> {
   }
 
   void _setup(Session s) {
-    if (_shopId.isEmpty) {
-      _shopId = s.managedShopId ?? (s.shops.isNotEmpty ? s.shops.first.id : 'main');
+    // Un membre de l'équipe travaille toujours dans SA boutique. Au démarrage,
+    // sa fiche peut arriver après le premier affichage : on corrige alors la
+    // boutique retenue par défaut, sinon caisse et calcul restent vides.
+    final mine = s.managedShopId;
+    if (mine != null && mine.isNotEmpty && mine != _shopId) {
+      _shopId = mine;
+    } else if (_shopId.isEmpty) {
+      _shopId = s.shops.isNotEmpty ? s.shops.first.id : 'main';
     }
     final today = dayKey(DateTime.now());
     final key = '$_shopId|${s.uid}|$today';

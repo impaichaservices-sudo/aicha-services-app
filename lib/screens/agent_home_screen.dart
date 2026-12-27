@@ -44,7 +44,8 @@ class _AgentHomeScreenState extends State<AgentHomeScreen> {
   bool _busy = false;
 
   void _setup(Session s) {
-    final shopId = s.staff?.shopId ?? 'main';
+    final sid = s.staff?.shopId ?? '';
+    final shopId = sid.isNotEmpty ? sid : (s.shops.isNotEmpty ? s.shops.first.id : 'main');
     final key = '$shopId|${s.uid}|${dayKey(DateTime.now())}';
     if (key == _key) return;
     _key = key;

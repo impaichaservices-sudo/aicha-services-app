@@ -113,7 +113,7 @@ DEFINES=(--dart-define=BUILD_NUMBER=$BUILD --dart-define=PLAY_STORE=true)
 for v in FIREBASE_API_KEY FIREBASE_APP_ID FIREBASE_SENDER_ID FIREBASE_PROJECT_ID FIREBASE_STORAGE_BUCKET; do
   if [ -n "${!v:-}" ]; then DEFINES+=("--dart-define=$v=${!v}"); fi
 done
-if ! flutter build appbundle --release --build-number=$BUILD "${DEFINES[@]}" 2>&1 | tee play.log; then
+if ! flutter build appbundle --release --build-number=$BUILD --obfuscate --split-debug-info=build/symbols "${DEFINES[@]}" 2>&1 | tee play.log; then
   grep -E "(Error|error):|^e: |What went wrong" -A2 play.log | grep -v "^--$" | grep -v "^Note:" \
     | head -25 | while IFS= read -r l; do echo "::error::PLAY $l"; done || true
   exit 1

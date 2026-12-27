@@ -102,13 +102,23 @@ fi
 
 # Types de processeur inclus (variable AICHA_ABIS) : on retire les
 # fichiers des émulateurs (x86), inutiles sur les téléphones.
+# Lu dans le fichier android/aicha_abis.txt (réécrit avant chaque compilation) :
+# une variable d'environnement n'arrive pas toujours jusqu'à Gradle, qui garde
+# son processus d'une compilation à l'autre. Les bibliothèques des autres
+# processeurs sont en plus exclues du paquet (appels vidéo : 4 à 7 Mo chacune).
 if [ -f android/app/build.gradle ]; then
   cat >> android/app/build.gradle <<'GRADLE'
 
 android {
-    defaultConfig {
-        def abis = System.getenv('AICHA_ABIS')
-        if (abis) { ndk { abiFilters.addAll(abis.split(',') as List) } }
+    def abiFile = rootProject.file('aicha_abis.txt')
+    def abis = abiFile.exists() ? abiFile.text.trim().split(',') as List : []
+    if (abis) {
+        defaultConfig { ndk { abiFilters.clear(); abiFilters.addAll(abis) } }
+        packagingOptions {
+            ['armeabi-v7a', 'arm64-v8a', 'x86', 'x86_64'].findAll { !abis.contains(it) }.each {
+                exclude "lib/${it}/**"
+            }
+        }
     }
 }
 GRADLE
@@ -116,8 +126,17 @@ else
   cat >> android/app/build.gradle.kts <<'GRADLE'
 
 android {
-    defaultConfig {
-        System.getenv("AICHA_ABIS")?.let { a -> ndk { abiFilters.addAll(a.split(",")) } }
+    val abiFile = rootProject.file("aicha_abis.txt")
+    val abis = if (abiFile.exists()) abiFile.readText().trim().split(",").filter { it.isNotBlank() } else emptyList()
+    if (abis.isNotEmpty()) {
+        defaultConfig { ndk { abiFilters.clear(); abiFilters.addAll(abis) } }
+        packaging {
+            jniLibs {
+                listOf("armeabi-v7a", "arm64-v8a", "x86", "x86_64").filter { it !in abis }.forEach {
+                    excludes += "lib/$it/**"
+                }
+            }
+        }
     }
 }
 GRADLE
@@ -171,9 +190,10 @@ OUT=build/app/outputs/flutter-apk
 make_apk() { # $1 = plateformes, $2 = nom du fichier, $3 = types de processeur
   local ok=0
   export AICHA_ABIS="$3"
+  echo "$3" > android/aicha_abis.txt
   for i in 1 2; do
     if flutter build apk --release --target-platform "$1" \
-         --build-number=$BUILD "${DEFINES[@]}" 2>&1 | tee build.log; then ok=1; break; fi
+         --build-number=$BUILD --obfuscate --split-debug-info=build/symbols "${DEFINES[@]}" 2>&1 | tee build.log; then ok=1; break; fi
     # Afficher les erreurs dans le résumé (« Annotations »)
     grep -E "(Error|error):|^e: |What went wrong" -A2 build.log | grep -v "^Note:" | grep -v "^--$" \
       | head -25 | while IFS= read -r l; do echo "::error::$l"; done || true
@@ -186,6 +206,7 @@ make_apk() { # $1 = plateformes, $2 = nom du fichier, $3 = types de processeur
 make_apk android-arm64 aicha-services-arm64.apk arm64-v8a
 # Version universelle (tous les téléphones) : lien à partager
 make_apk android-arm,android-arm64 aicha-services.apk armeabi-v7a,arm64-v8a
+rm -f android/aicha_abis.txt
 
 echo "== 6c. Version Play Store (.aab) — facultative"
 if [ -n "${PLAY_UPLOAD_KEYSTORE:-}" ]; then

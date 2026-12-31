@@ -776,6 +776,28 @@ service cloud.firestore {
         && d.total == d.printPrice + d.designFee + d.transportFee;
     }
 
+    // Sondages clients : lisibles par tous quand ils sont ouverts ; réponses
+    // anonymes possibles (lien WhatsApp), lues seulement par la direction.
+    match /surveys/{sid} {
+      allow read: if resource.data.active == true || isSuper() || isManager();
+      allow create, update: if (isSuper() || isManager())
+        && request.resource.data.title is string && request.resource.data.title.size() <= 120
+        && request.resource.data.questions is list && request.resource.data.questions.size() <= 20;
+      allow delete: if isSuper() || isManager();
+      match /responses/{rid} {
+        allow create: if get(/databases/$(database)/documents/surveys/$(sid)).data.active == true
+          && request.resource.data.keys().hasOnly(['answers', 'at', 'source', 'uid', 'name'])
+          && request.resource.data.answers is map
+          && request.resource.data.answers.size() <= 20
+          && request.resource.data.source in ['app', 'web']
+          && (!('uid' in request.resource.data) || (signedIn() && request.resource.data.uid == me()))
+          && (!('name' in request.resource.data)
+              || (request.resource.data.name is string && request.resource.data.name.size() <= 80));
+        allow read, delete: if isSuper() || isManager();
+        allow update: if false;
+      }
+    }
+
     match /printCalcs/{id} {
       allow read: if signedIn() && inShop(resource.data.shopId);
       allow create: if signedIn()

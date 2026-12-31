@@ -11,6 +11,7 @@ import '../../services/offline_queue.dart';
 import 'festive_settings_screen.dart';
 import 'crash_logs_screen.dart';
 import 'social_settings_screen.dart';
+import '../survey/surveys_admin_screen.dart';
 
 /// Super Admin : paramètres généraux + fichiers (Cloudinary) + notifications.
 /// Responsable : réglages de sa boutique.
@@ -181,6 +182,18 @@ class _AdminSettingsScreenState extends State<AdminSettingsScreen> {
                         trailing: const Icon(Icons.chevron_right),
                         onTap: () => Navigator.push(context,
                             MaterialPageRoute(builder: (_) => const FestiveSettingsScreen())),
+                      ),
+                    ),
+                    _title('Sondages clients'),
+                    Card(
+                      child: ListTile(
+                        leading: const Icon(Icons.how_to_vote_rounded, color: Color(0xFF148A0E), size: 30),
+                        title: const Text('Créer et envoyer un sondage',
+                            style: TextStyle(fontWeight: FontWeight.w800)),
+                        subtitle: const Text('Un lien WhatsApp pour connaître l\'avis de vos clients'),
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: () => Navigator.push(context,
+                            MaterialPageRoute(builder: (_) => const SurveysAdminScreen())),
                       ),
                     ),
                     _title('Réseaux sociaux'),

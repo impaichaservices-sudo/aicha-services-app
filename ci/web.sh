@@ -57,6 +57,9 @@ rm -rf "$SITE" && mkdir -p "$SITE"
 cp -r docs/. "$SITE/"
 cp -r build/web/. "$SITE/"
 cp assets/icon.png "$SITE/icon.png"
+# Page de sondage : clé publique Firebase (non secrète, protégée par les règles).
+SURVEY_KEY="${FIREBASE_WEB_API_KEY:-${FIREBASE_API_KEY:-AIzaSyBfFY0wJmsbrmkH9XHv-TXQiQ58t3HBias}}"
+if [ -f "$SITE/sondage.html" ]; then sed -i "s|__FIREBASE_KEY__|$SURVEY_KEY|" "$SITE/sondage.html"; fi
 # Anciens liens /app/ -> accueil
 mkdir -p "$SITE/app"
 printf '<!DOCTYPE html><meta charset="utf-8"><meta http-equiv="refresh" content="0; url=/"><link rel="canonical" href="/"><a href="/">Aïcha Services</a>\n' > "$SITE/app/index.html"

@@ -19,6 +19,7 @@ import 'inbox_screen.dart';
 import 'shop_picker_screen.dart';
 import '../widgets/login_gate.dart';
 import '../widgets/social_row.dart';
+import 'survey/survey_answer_screen.dart';
 import '../widgets/install_banner.dart';
 
 /// Accueil : en-tête, recherche, catégories, Nos offres, Services populaires,
@@ -122,6 +123,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
                 _grid(all),
               ],
               SliverToBoxAdapter(child: _customRequestCard()),
+              const SliverToBoxAdapter(child: SurveyHomeCard()),
               const SliverToBoxAdapter(child: SocialRow()),
               const SliverToBoxAdapter(child: SizedBox(height: 24)),
             ],

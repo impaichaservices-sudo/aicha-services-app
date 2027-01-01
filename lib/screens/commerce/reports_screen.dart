@@ -92,6 +92,10 @@ class _ReportsScreenState extends State<ReportsScreen> {
         return (now.subtract(const Duration(days: 6)), now);
       case 'mois':
         return (DateTime(now.year, now.month, 1), now);
+      case 'annee':
+        return (DateTime(now.year, 1, 1), now);
+      case 'annee-1':
+        return (DateTime(now.year - 1, 1, 1), DateTime(now.year - 1, 12, 31));
       case 'perso':
         final r = _custom;
         return r == null ? (now, now) : (r.start, r.end);
@@ -103,6 +107,8 @@ class _ReportsScreenState extends State<ReportsScreen> {
   List<String> get _days => Commerce.daysBetween(_range.$1, _range.$2);
 
   String get _periodLabel {
+    if (_period == 'annee-1') return 'Année ${DateTime.now().year - 1}';
+    if (_period == 'annee') return 'Année ${DateTime.now().year} (à ce jour)';
     final d = _days;
     return d.length == 1 ? dayLabel(d.first) : '${dayLabel(d.first)} au ${dayLabel(d.last)}';
   }
@@ -132,7 +138,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
       final now = DateTime.now();
       final r = await showDateRangePicker(
         context: context,
-        firstDate: DateTime(2025),
+        firstDate: DateTime(2024),
         lastDate: now,
         initialDateRange: _custom ?? DateTimeRange(start: now.subtract(const Duration(days: 30)), end: now),
       );
@@ -257,19 +263,32 @@ class _ReportsScreenState extends State<ReportsScreen> {
             if ((sum.byMethod[e.key] ?? 0) > 0) (e.value, sum.byMethod[e.key] ?? 0),
         ], color: const Color(0xFF1565C0)),
       ]),
-      _card('Ventes par jour', [Bars(_byDay(valid))]),
+      _card(_monthly ? 'Ventes par mois' : 'Ventes par jour', [Bars(_byDay(valid))]),
     ]);
   }
 
+  static const _months = ['Janv', 'Févr', 'Mars', 'Avr', 'Mai', 'Juin', 'Juil', 'Août', 'Sept', 'Oct', 'Nov', 'Déc'];
+
+  /// Plus de deux mois : un total par mois (une année entière reste lisible).
+  bool get _monthly => _days.length > 62;
+
   List<(String, int)> _byDay(List<Sale> valid) {
     final m = <String, int>{};
+    String key(String day) => _monthly ? day.substring(0, 7) : day;
     for (final d in _days) {
-      m[d] = 0;
+      m[key(d)] = 0;
     }
     for (final v in valid) {
-      m[v.day] = (m[v.day] ?? 0) + v.total;
+      if (v.day.length < 7) continue;
+      m[key(v.day)] = (m[key(v.day)] ?? 0) + v.total;
     }
     final keys = m.keys.toList()..sort();
+    if (_monthly) {
+      return [
+        for (final k in keys)
+          ('${_months.elementAt(int.parse(k.substring(5, 7)) - 1)} ${k.substring(2, 4)}', m[k] ?? 0)
+      ];
+    }
     final shown = keys.length > 31 ? keys.sublist(keys.length - 31) : keys;
     return [for (final k in shown) (dayLabel(k).substring(0, 5), m[k] ?? 0)];
   }
@@ -405,8 +424,9 @@ class _ReportsScreenState extends State<ReportsScreen> {
     }
     final closed = d.sessions.where((c) => c.closed);
     final gap = closed.fold<int>(0, (a, c) => a + c.gap);
+    final yearly = _period.startsWith('annee');
     final bytes = await PdfService.report(
-      'Rapport',
+      yearly ? 'Bilan annuel' : 'Rapport',
       'Période : $_periodLabel',
       s.shopById(widget.shopId),
       [
@@ -422,6 +442,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
           for (final e in payMethods.entries)
             if ((sum.byMethod[e.key] ?? 0) > 0) (e.value, fcfa(sum.byMethod[e.key] ?? 0)),
         ]),
+        if (_monthly) ('Ventes par mois', [for (final e in _byDay(valid)) (e.$1, fcfa(e.$2))]),
         ('Ventes par agent', [for (final e in _top(agents, 30)) (e.$1, fcfa(e.$2))]),
         ('Produits les plus vendus', [for (final e in _top(prods, 15)) (e.$1, fcfa(e.$2))]),
         ('Caisse', [
@@ -431,7 +452,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
         ]),
       ],
     );
-    await PdfService.open(bytes, 'Rapport_${_days.first}_${_days.last}');
+    await PdfService.open(bytes, yearly ? 'Bilan_${_days.first.substring(0, 4)}' : 'Rapport_${_days.first}_${_days.last}');
   }
 
   @override
@@ -458,6 +479,8 @@ class _ReportsScreenState extends State<ReportsScreen> {
                 ('jour', 'Aujourd\'hui'),
                 ('semaine', '7 jours'),
                 ('mois', 'Ce mois'),
+                ('annee', 'Cette année'),
+                ('annee-1', 'Année dernière'),
                 ('perso', 'Période…'),
               ])
                 Padding(
